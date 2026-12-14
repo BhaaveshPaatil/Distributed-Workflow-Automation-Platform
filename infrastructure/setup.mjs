@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { existsSync, writeFileSync } from 'node:fs';
+import { readFileSync, appendFileSync, existsSync, writeFileSync } from 'node:fs';
 const file = 'apps/web/.env.local';
 if (!existsSync(file)) {
   const password = randomBytes(32).toString('hex');
@@ -18,3 +18,9 @@ if (!existsSync(file)) {
     { flag: 'wx', mode: 0o600 },
   );
 }
+
+if (!/^RELAY_CHECKPOINT_KEY=/m.test(readFileSync(file, 'utf8')))
+  appendFileSync(file, '\nRELAY_CHECKPOINT_KEY=' + randomBytes(32).toString('hex') + '\n');
+
+if (!/^RELAY_QUEUE_PASSWORD=/m.test(readFileSync(file, 'utf8')))
+  appendFileSync(file, '\nRELAY_QUEUE_PASSWORD=' + randomBytes(32).toString('hex') + '\n');

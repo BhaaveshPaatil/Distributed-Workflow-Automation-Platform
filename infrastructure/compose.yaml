@@ -16,5 +16,29 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
+  queue:
+    image: valkey/valkey:8.1-alpine@sha256:bed06242130285d540e3ab29a3a4128b72a05aeef0753d89320d5c1bd9a3998f
+    environment:
+      REDISCLI_AUTH: ${RELAY_QUEUE_PASSWORD:?Run setup first}
+    command:
+      [
+        'valkey-server',
+        '--requirepass',
+        '${RELAY_QUEUE_PASSWORD:?Run setup first}',
+        '--maxmemory-policy',
+        'noeviction',
+        '--appendonly',
+        'yes',
+      ]
+    ports:
+      - '127.0.0.1:16379:6379'
+    volumes:
+      - queue:/data
+    healthcheck:
+      test: ['CMD-SHELL', 'valkey-cli ping | grep -q PONG']
+      interval: 2s
+      timeout: 3s
+      retries: 30
 volumes:
+  queue:
   db:

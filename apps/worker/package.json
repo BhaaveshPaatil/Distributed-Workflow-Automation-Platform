@@ -1,0 +1,11 @@
+{
+  "name": "@workflow/worker",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@workflow/database": "workspace:*",
+    "@workflow/engine": "workspace:*",
+    "bullmq": "6.7.14",
+    "ioredis": "6.1.1"
+  }
+}

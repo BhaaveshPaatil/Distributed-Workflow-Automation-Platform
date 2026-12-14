@@ -1,0 +1,167 @@
+import { randomUUID } from 'node:crypto';
+import { loadEnvFile } from 'node:process';
+import { afterAll, test, expect } from 'vitest';
+import {
+  dashboard,
+  statuses,
+  publishDraft,
+  publications,
+  version,
+  pool,
+  enqueue,
+  claim,
+  complete,
+  save,
+  progress,
+  monitor,
+  review,
+  schedule,
+  disable,
+  tick,
+  expire,
+  cancel,
+  nextInstant,
+} from './index.js';
+import type { Graph } from '@workflow/contracts';
+const graph: Graph = {
+  version: 1,
+  nodes: [
+    { id: 'a', position: { x: 0, y: 0 }, data: { step: 'Manual', label: 'Start', trigger: true } },
+  ],
+  edges: [],
+};
+test('cron respects local dates and time zones', () => {
+  const now = new Date('2026-03-07T15:00:00Z');
+  expect(nextInstant('0 9 * * *', 'America/New_York', now).toISOString()).toBe(
+    '2026-03-08T13:00:00.000Z',
+  );
+  expect(nextInstant('0 9 * * *', 'Asia/Kolkata', now).toISOString()).toBe(
+    '2026-03-08T03:30:00.000Z',
+  );
+  expect(() => nextInstant('* * * * * *', 'UTC', now)).toThrow();
+});
+test.runIf(process.env.RELAY_DB_TEST === '1')(
+  'atomic capacity, cancellation, timeout, backoff, dead letters and schedule races',
+  async () => {
+    loadEnvFile('apps/web/.env.local');
+    const ws = 'test-' + randomUUID();
+    await save(ws, {
+      id: 'demo',
+      name: 'Controls',
+      revision: 0,
+      color: 1,
+      steps: ['Manual'],
+      time: 0,
+      star: false,
+      graph,
+    });
+    const submit = (scenario: 'normal' | 'recover' | 'exhaust' = 'normal') =>
+      enqueue(ws, 'demo', randomUUID(), graph, '{}', scenario);
+    await Promise.all([submit(), submit(), submit()]);
+    const jobs = (await Promise.all([claim(ws), claim(ws), claim(ws)])).filter(Boolean);
+    expect(jobs).toHaveLength(2);
+    const j = jobs[0]!;
+    expect(await cancel(ws, j.id)).toBe(true);
+    expect(await complete(j)).toBe(false);
+    expect((await progress(ws, j.id))?.state).toBe('Cancelled');
+    const k = (await claim(ws))!;
+    await complete(k);
+    await complete(jobs[1]!);
+    const timeout = await enqueue(ws, 'demo', randomUUID(), graph, '{}', 'slow', 1);
+    const slow = (await claim(ws))!;
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    await expire(ws);
+    expect(await complete(slow)).toBe(false);
+    expect((await progress(ws, timeout))?.state).toBe('TimedOut');
+    for (const scenario of ['recover', 'exhaust'] as const) {
+      const id = await submit(scenario);
+      for (let i = 1; i <= (scenario === 'recover' ? 2 : 3); i++) {
+        const job = (await claim(ws))!;
+        expect(job.token).toBe(i);
+        await complete(job);
+        if (!(await progress(ws, id))?.done) {
+          expect(await claim(ws)).toBeNull();
+          await pool().query(
+            "UPDATE steps SET retry_at=now() WHERE workspace=$1 AND state='RetryWait'",
+            [ws],
+          );
+        }
+      }
+      expect((await progress(ws, id))?.state).toBe(scenario === 'recover' ? 'Succeeded' : 'Failed');
+    }
+    const summary = await dashboard(ws, 7);
+    expect(summary.days).toHaveLength(7);
+    expect(summary.days.reduce((n, d) => n + d.total, 0)).toBe(6);
+    expect(summary.days.reduce((n, d) => n + d.ok, 0)).toBe(3);
+    expect(summary.days.reduce((n, d) => n + d.failed, 0)).toBe(2);
+    expect(summary.days.reduce((n, d) => n + d.cancelled, 0)).toBe(1);
+    expect(summary.recent).toHaveLength(5);
+    const empty = await dashboard(randomUUID(), 30);
+    expect(empty.days).toHaveLength(30);
+    expect(empty.days.every((d) => d.total === 0)).toBe(true);
+    expect(empty.recent).toEqual([]);
+    const failed = await monitor(ws, 'Dead letters', 0);
+    expect(failed.unreviewed).toBe(2);
+    expect(failed.rows.length).toBe(2);
+    expect(await review(ws, failed.rows[0]!.id)).toBe(1);
+    await schedule(ws, 'demo', graph, '* * * * *', 'UTC', 1);
+    await pool().query(
+      "UPDATE schedules SET next_at=date_trunc('minute',now()) WHERE workspace=$1",
+      [ws],
+    );
+    expect((await Promise.all([tick(ws), tick(ws)])).filter(Boolean)).toHaveLength(1);
+    expect((await statuses(ws))[0]?.scheduled).toBe(true);
+    await disable(ws, 'demo');
+    expect((await statuses(ws))[0]?.scheduled).toBe(false);
+    expect((await monitor(ws, 'All', 0)).schedules).toHaveLength(0);
+  },
+  20000,
+);
+
+test.runIf(process.env.RELAY_DB_TEST === '1')(
+  'publication is immutable, isolated and idempotent under concurrent requests',
+  async () => {
+    loadEnvFile('apps/web/.env.local');
+    const ws = randomUUID(),
+      id = 'example';
+    const draft = {
+      id,
+      name: 'Original',
+      graph,
+      revision: 0,
+      color: 1,
+      steps: ['Manual' as const],
+      time: 0,
+      star: false,
+    };
+    await save(ws, draft);
+    const [first, duplicate] = await Promise.all([
+      publishDraft(ws, id, 1),
+      publishDraft(ws, id, 1),
+    ]);
+    expect(first).toEqual(duplicate);
+    expect(first.publication).toBe(1);
+    expect((await statuses(ws))[0]?.publication).toBe(1);
+    expect(await statuses(randomUUID())).toEqual([]);
+    await save(ws, { ...draft, revision: 1, name: 'Updated' });
+    expect(await publishDraft(ws, id, 1)).toBeNull();
+    expect((await publishDraft(ws, id, 2)).publication).toBe(2);
+    expect(await version(ws, id, first.id)).toEqual({ name: 'Original', graph });
+    expect(await version(randomUUID(), id, first.id)).toBeUndefined();
+    const run = randomUUID();
+    await enqueue(ws, id, run, graph, '{}', 'normal', 60, undefined, first.id);
+    expect(
+      (await pool().query('SELECT version FROM runs WHERE id=$1', [run])).rows[0].version,
+    ).toBe(first.id);
+    expect(await publications(ws, id, 0)).toHaveLength(2);
+    await save(ws, { ...draft, revision: 2, trash: true });
+    expect(await publishDraft(ws, id, 3)).toBeNull();
+    await expect(
+      enqueue(ws, id, randomUUID(), graph, '{}', 'normal', 60, undefined, first.id),
+    ).rejects.toThrow();
+  },
+);
+
+afterAll(async () => {
+  if (process.env.RELAY_DB_TEST === '1') await pool().end();
+});

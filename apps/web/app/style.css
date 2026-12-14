@@ -162,6 +162,8 @@ main {
   max-width: 1550px;
 }
 .heading {
+  flex-wrap: wrap;
+  gap: 12px;
   justify-content: space-between;
 }
 h1 {

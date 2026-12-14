@@ -7,9 +7,11 @@ export default function History({ id }: { id: string }) {
   const [items, set] = useState<HistoryItem[]>([]),
     [offset, page] = useState(0),
     [message, tell] = useState('');
+  const [workers, monitor] = useState<{ worker: string }[]>([]);
   async function load(start: number) {
     tell('Loading history…');
     try {
+      monitor(await request<{ worker: string }[]>({ action: 'workers' }));
       set(await request<HistoryItem[]>({ action: 'history', id, offset: start }));
       page(start);
       tell('');
@@ -32,9 +34,15 @@ export default function History({ id }: { id: string }) {
       <dialog className="runner" ref={dialog} aria-label="Run history">
         <div className="row">
           <h2>Run history</h2>
+          <button onClick={() => load(offset)}>Refresh</button>
           <button aria-label="Close history" onClick={() => dialog.current?.close()}>
             <X />
           </button>
+        </div>
+        <div className="workers" role="status">
+          {workers.length
+            ? workers.map((w) => <span key={w.worker}>{w.worker}</span>)
+            : 'No worker heartbeat in the last 12 seconds'}
         </div>
         <p>Local PostgreSQL · Test runs only · Input and output values excluded</p>
         {message ? (
@@ -45,24 +53,51 @@ export default function History({ id }: { id: string }) {
           items.slice(0, 10).map((item) => (
             <details key={item.id}>
               <summary>
-                <strong className={item.state === 'Succeeded' ? 'good' : 'bad'}>
+                <strong
+                  className={
+                    item.state === 'Succeeded' ? 'good' : item.state === 'Failed' ? 'bad' : ''
+                  }
+                >
                   {item.state}
                 </strong>
                 {new Date(item.created).toLocaleString()}
                 <span>{item.steps.length} steps</span>
               </summary>
               <p>
-                {item.name} · Run {item.id}
+                {item.name}
+                {item.publication ? ' v' + item.publication : ''} · Run {item.id}
               </p>
               {item.steps.map((s) => (
-                <p className="row" key={s.node}>
-                  <strong>{item.graph.nodes.find((n) => n.id === s.node)?.data.label}</strong>
-                  <span>
-                    {s.state}
-                    {s.simulated ? ' · Simulated' : ''}
-                    {s.branch ? ' · ' + s.branch : ''}
-                  </span>
-                </p>
+                <div className="stepHistory" key={s.node}>
+                  <p className="row">
+                    <strong>{item.graph.nodes.find((n) => n.id === s.node)?.data.label}</strong>
+                    <span>
+                      {s.state}
+                      {s.attempts > 0 ? ' / Attempts ' + s.attempts : ''}
+                      {s.simulated ? ' · Simulated' : ''}
+                      {s.branch ? ' · ' + s.branch : ''}
+                    </span>
+                  </p>
+                  {s.log.map((attempt) => (
+                    <div className="attempt" key={attempt.number}>
+                      <span>
+                        Attempt {attempt.number} {attempt.worker && ' / ' + attempt.worker}
+                      </span>
+                      <time>{new Date(attempt.started).toLocaleTimeString()}</time>
+                      <strong
+                        className={
+                          attempt.state === 'Succeeded'
+                            ? 'good'
+                            : attempt.state === 'Running'
+                              ? ''
+                              : 'bad'
+                        }
+                      >
+                        {attempt.state}
+                      </strong>
+                    </div>
+                  ))}
+                </div>
               ))}
               <details>
                 <summary>Workflow snapshot</summary>

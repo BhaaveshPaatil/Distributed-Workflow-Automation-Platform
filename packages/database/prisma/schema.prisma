@@ -6,10 +6,16 @@ model workflows {
  id String
  revision Int @default(1)
  draft Json
+ schedules schedules[]
  versions versions[]
  @@id([workspace,id])
 }
 model versions {
+ publication Int?
+ revision Int?
+ published DateTime? @db.Timestamptz(6)
+ @@unique([workspace,workflow,publication],map:"publication_number")
+ @@unique([workspace,workflow,revision],map:"publication_revision")
  workspace String
  id String @db.Uuid
  workflow String
@@ -25,6 +31,16 @@ model runs {
  version String @db.Uuid
  created DateTime @default(now()) @db.Timestamptz(6)
  state String
+ deadline DateTime @db.Timestamptz(6) @default(dbgenerated("(now() + '00:01:00'::interval)"))
+ scenario String @default("normal")
+ origin String @default("Manual")
+ reason String?
+ occurrenceRecords occurrences[]
+ failures dead_letters[]
+ checkpoint Bytes?
+ finished DateTime? @db.Timestamptz(6)
+ fingerprint String?
+ edges edge_states[]
  snapshot versions @relation(fields:[workspace,version],references:[workspace,id],onUpdate:NoAction,onDelete:NoAction)
  steps steps[]
  events outbox[]
@@ -39,6 +55,10 @@ model steps {
  state String
  simulated Boolean
  branch String?
+ token Int @default(0)
+ retry_at DateTime? @db.Timestamptz(6)
+ lease_until DateTime? @db.Timestamptz(6)
+ attempts step_attempts[]
  parent runs @relation(fields:[workspace,run],references:[workspace,id],onUpdate:NoAction,onDelete:NoAction)
  @@id([workspace,run,node])
 }
@@ -49,4 +69,106 @@ model outbox {
  published DateTime? @db.Timestamptz(6)
  parent runs @relation(fields:[workspace,run],references:[workspace,id],onUpdate:NoAction,onDelete:NoAction)
  @@id([workspace,run,event])
+}
+model step_attempts {
+ workspace String
+ run String @db.Uuid
+ node String
+ token Int
+ worker String?
+ started DateTime @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+ ended DateTime? @db.Timestamptz(6)
+ state String
+ parent steps @relation(fields:[workspace,run,node],references:[workspace,run,node],onUpdate:NoAction,onDelete:NoAction)
+ @@id([workspace,run,node,token])
+}
+model edge_states {
+ workspace String
+ run String @db.Uuid
+ edge String
+ state String
+ parent runs @relation(fields:[workspace,run],references:[workspace,id],onUpdate:NoAction,onDelete:NoAction)
+ @@id([workspace,run,edge])
+}
+model worker_status {
+ workspace String
+ worker String
+ seen DateTime @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+ @@id([workspace,worker])
+}
+model schedules {
+ workspace String
+ workflow String
+ cron String
+ zone String
+ graph Json
+ next_at DateTime @db.Timestamptz(6)
+ enabled Boolean
+ parent workflows @relation(fields:[workspace,workflow],references:[workspace,id],onUpdate:NoAction,onDelete:NoAction)
+ slots occurrences[]
+ @@id([workspace,workflow])
+}
+model occurrences {
+ workspace String
+ workflow String
+ instant DateTime @db.Timestamptz(6)
+ run String @db.Uuid
+ schedule schedules @relation(fields:[workspace,workflow],references:[workspace,workflow],onUpdate:NoAction,onDelete:NoAction)
+ parent runs @relation(fields:[workspace,run],references:[workspace,id],onUpdate:NoAction,onDelete:NoAction)
+ @@id([workspace,workflow,instant])
+}
+model dead_letters {
+ workspace String
+ run String @db.Uuid
+ reason String
+ created DateTime @default(now()) @db.Timestamptz(6)
+ reviewed DateTime? @db.Timestamptz(6)
+ parent runs @relation(fields:[workspace,run],references:[workspace,id],onUpdate:NoAction,onDelete:NoAction)
+ @@id([workspace,run])
+}
+model accounts {
+ display_name String @default("")
+ memberships memberships[]
+ id String @id @db.Uuid
+ email String @unique
+ salt Bytes
+ hash Bytes
+ workspace workspaces?
+ sessions sessions[]
+ recovery recovery_tokens?
+}
+model workspaces {
+ name String @default("Personal workspace")
+ memberships memberships[]
+ id String @id
+ owner String @unique @db.Uuid
+ account accounts @relation(fields:[owner], references:[id],onDelete:NoAction,onUpdate:NoAction)
+}
+model sessions {
+ digest String @id
+ account String @db.Uuid
+ expires DateTime @db.Timestamptz(6)
+ user accounts @relation(fields:[account],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ @@index([expires],map:"session_expiry")
+}
+model login_limits {
+ bucket String @id
+ started DateTime @db.Timestamptz(6)
+ attempts Int
+}
+
+model recovery_tokens {
+ account String @id @db.Uuid
+ digest String @unique
+ expires DateTime @db.Timestamptz(6)
+ user accounts @relation(fields:[account],references:[id],onDelete:NoAction,onUpdate:NoAction)
+}
+
+model memberships {
+ workspace String
+ member String @db.Uuid
+ parent workspaces @relation(fields:[workspace],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ user accounts @relation(fields:[member],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ @@id([workspace,member])
+ @@index([member],map:"memberships_member")
 }

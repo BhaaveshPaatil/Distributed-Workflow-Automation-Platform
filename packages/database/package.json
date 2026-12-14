@@ -5,7 +5,9 @@
   "exports": "./index.ts",
   "dependencies": {
     "pg": "8.23.1",
-    "@workflow/contracts": "workspace:*"
+    "@workflow/contracts": "workspace:*",
+    "@workflow/engine": "workspace:*",
+    "cron-parser": "5.10.7"
   },
   "devDependencies": {
     "@types/pg": "8.23.1",

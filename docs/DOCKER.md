@@ -31,13 +31,13 @@ To practice SQL interactively, use `docker exec -it relay-preview-db-1 psql -U r
 
 ## Start and stop
 
-With Docker Desktop running, execute `pnpm db:up` from the project folder. It prepares local credentials on first use, starts Compose, waits for database health and applies migrations. Then use `pnpm dev` if the website is stopped. Visit [Relay](http://127.0.0.1:3000). If PowerShell blocks pnpm.ps1, use pnpm.cmd instead.
+With Docker Desktop running, execute `pnpm db:up` from the project folder. It prepares local credentials on first use, starts Compose, waits for database health and applies migrations. Then use `pnpm dev` if the website is stopped. Start `pnpm.cmd workers` in a second terminal for background runs. Visit [Relay](http://127.0.0.1:3000). If PowerShell blocks pnpm.ps1, use pnpm.cmd instead.
 
 Use the square Stop button on db-1 to pause database use and the triangular Start button to resume. The website cannot load or save while the database is stopped. Avoid deleting the volume or using the Compose volume removal flag. A volume survives a restart but is not a backup.
 
 ## Follow one save
 
-Browser → Next.js local API → database package → PostgreSQL → Docker volume. The server checks the draft revision before updating. A stale edit returns a conflict. A test stores an immutable graph in versions, its result in runs, individual statuses in steps and a completion event in outbox. All four writes commit together. Test input and output stay out of those records. Names, labels and configuration are saved, so keep secrets out of them.
+Browser → Next.js local API → database package → PostgreSQL → Docker volume. The server checks the draft revision before updating. A stale edit returns a conflict. See [the recovery guide](RECOVERY.md) for test execution, encrypted checkpoints and the attempt log.
 
 ## Developer verification
 
@@ -50,3 +50,7 @@ Remove-Item Env:RELAY_DB_TEST
 ```
 
 The database test writes isolated synthetic fixtures under a random test workspace. The preview UI uses a single shared local workspace. Keep the site on localhost until authentication and access controls are implemented.
+
+## Queue container
+
+Compose also starts queue-1. See [the queue walkthrough](QUEUE.md) for why this container runs alongside PostgreSQL.

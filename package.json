@@ -7,6 +7,8 @@
     "node": ">=24.13.0 <25"
   },
   "scripts": {
+    "api": "node --env-file=apps/web/.env.local apps/api/index.ts",
+    "recovery": "node --env-file=apps/web/.env.local apps/api/recovery.ts",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit && pnpm --filter @workflow/web typecheck",
     "format": "prettier --write .",
@@ -15,7 +17,9 @@
     "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test",
     "dev": "pnpm --filter @workflow/web dev",
     "build": "pnpm --filter @workflow/web build",
-    "db:up": "node infrastructure/setup.mjs && docker compose --env-file apps/web/.env.local -f infrastructure/compose.yaml up -d --wait && pnpm --filter @workflow/database migrate"
+    "db:up": "node infrastructure/setup.mjs && docker compose --env-file apps/web/.env.local -f infrastructure/compose.yaml up -d --wait && pnpm --filter @workflow/database migrate",
+    "workers": "node --env-file=apps/web/.env.local apps/worker/pair.mjs",
+    "worker": "node --env-file=apps/web/.env.local apps/worker/index.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

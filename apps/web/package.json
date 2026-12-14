@@ -14,8 +14,7 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "@workflow/engine": "workspace:*",
-    "@workflow/contracts": "workspace:*",
-    "@workflow/database": "workspace:*"
+    "@workflow/contracts": "workspace:*"
   },
   "devDependencies": {
     "@types/react": "19.3.3",

@@ -1,6 +1,6 @@
 # Delivery gates
 
-P0 baseline approved. P1 local test engine available. P2 saves completed test runs. Next persist work before execution and test recovery after an interrupted step.
+P0 baseline approved. P1 local test engine available. P2 recovery verified for simulated runs. P3 local queue delivery supports multiple workers. P3 local controls include cancellation, deadlines, retries, schedules and a two-run concurrency cap. P4 local accounts and private workspaces are available. NestJS handles preview requests and local operator recovery. Profile settings, owner and read-only member permissions and OpenAPI request schemas are available. The editor now supports local publication, version testing and restoration. Local JSON templates support sanitized export and validated import. Builder history, focused validation and numeric and text comparisons are available. Dashboard summaries, workflow indicators and phone navigation are available. Next improve execution history search and per-workflow filtering. Google login, audit events, session management and credential storage are deferred.
 
 ## P0 — Planning
 

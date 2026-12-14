@@ -52,5 +52,24 @@ test('rejects unsafe lookups and nonboolean conditions', () => {
   const g = fixture();
   expect(run(g, '{"approved":"false"}')[1]?.state).toBe('Failed');
   g.nodes.find((n) => n.data.step === 'Map')!.data.path = 'constructor';
-  expect(run(g, '{"approved":true}').find((s) => s.label === 'Map')?.note).toMatch(/Unsafe/);
+  expect(() => run(g, '{"approved":true}')).toThrow(/Unsafe/);
+});
+
+test('conditions compare nested fields without coercing strings to numbers', () => {
+  const g = fixture();
+  const data = g.nodes.find((n) => n.data.step === 'Condition')!.data;
+  data.path = 'order.total';
+  data.operator = 'greater';
+  data.compare = '50';
+  const branch = (total: unknown) => run(g, JSON.stringify({ order: { total }, message: 'ok' }))[1];
+  expect(branch(60)?.branch).toBe('true');
+  expect(branch(50)?.branch).toBe('false');
+  expect(branch('60')?.state).toBe('Failed');
+  data.operator = 'less';
+  expect(branch(49)?.branch).toBe('true');
+  data.compare = 'bad';
+  expect(() => branch(49)).toThrow(/finite number/);
+  data.operator = 'equals';
+  expect(branch('bad')?.branch).toBe('true');
+  expect(branch('Bad')?.branch).toBe('false');
 });

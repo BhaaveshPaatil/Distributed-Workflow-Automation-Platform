@@ -1,0 +1,141 @@
+.monitor {
+  max-width: 1100px;
+}
+.monitor .stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+  margin: 28px 0;
+}
+.stats button,
+.monitor details,
+.scheduleLine {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  box-shadow: 0 2px 4px #22224506;
+}
+.stats button {
+  padding: 18px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  color: #656879;
+}
+.stats button.chosen {
+  border-color: #b5a0fb;
+  background: #f5f2ff;
+  color: #6741da;
+}
+.stats strong {
+  font-size: 26px;
+}
+.stats em {
+  font-size: 11px;
+  font-style: normal;
+}
+.monitor summary,
+.stepLine,
+.scheduleLine {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+}
+.monitor summary {
+  cursor: pointer;
+}
+.monitor details,
+.scheduleLine {
+  margin-bottom: 10px;
+}
+.monitor summary strong,
+.stepLine strong,
+.scheduleLine div {
+  margin-right: auto;
+  overflow-wrap: anywhere;
+}
+.monitor details[open] summary svg {
+  transform: rotate(90deg);
+}
+.monitor .state {
+  border-radius: 7px;
+  background: #eef0ff;
+  color: #6249c8;
+  padding: 5px 9px;
+  font-size: 12px;
+}
+.monitor .Succeeded {
+  background: #e1f8ef;
+  color: #167659;
+}
+.monitor .Failed,
+.monitor .TimedOut {
+  color: #ab3150;
+  background: #ffebef;
+}
+.monitor .Cancelled {
+  background: #eef0f4;
+  color: #64687c;
+}
+.monitor time,
+.monitor p,
+.stepLine {
+  font-size: 12px;
+  color: #717389;
+  overflow-wrap: anywhere;
+}
+.monitor .failure {
+  color: #bf3152;
+}
+.runInfo {
+  padding: 0 22px 14px;
+}
+.stepLine {
+  border-top: 1px solid var(--line);
+  padding-inline: 0;
+}
+.monitor select,
+.runChoices select {
+  display: block;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 9px;
+  width: 100%;
+  margin: 7px 0 14px;
+}
+.runChoices {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 1.5fr 1fr;
+  font-size: 13px;
+}
+.monitor dialog input {
+  margin-bottom: 14px;
+}
+.monitor .row button {
+  font-size: 12px;
+  color: #6552b8;
+}
+.scheduleLine p {
+  margin: 4px 0 0;
+}
+@media (max-width: 720px) {
+  .monitor .stats {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .stats button {
+    padding: 10px;
+  }
+  .monitor summary {
+    flex-wrap: wrap;
+  }
+  .monitor time {
+    width: 100%;
+    padding-left: 28px;
+  }
+  .runChoices {
+    grid-template-columns: 1fr;
+  }
+}

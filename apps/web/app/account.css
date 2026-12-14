@@ -1,0 +1,91 @@
+.identity {
+  margin: auto;
+  width: min(390px, 92vw);
+  padding: 26px;
+  border: 1px solid #dddde6;
+  border-radius: 18px;
+  background: white;
+  color: #222334;
+  overflow-wrap: anywhere;
+}
+.identity::backdrop {
+  background: #14162a66;
+}
+.identity form,
+.identity label {
+  display: grid;
+  gap: 12px;
+}
+.identity label {
+  gap: 5px;
+  font-weight: 600;
+}
+.identity input,
+.identity button {
+  font: inherit;
+  padding: 10px;
+  border: 1px solid #dddde6;
+  border-radius: 9px;
+  background: white;
+  width: 100%;
+  min-width: 0;
+  color: inherit;
+}
+.identity button[type='submit'] {
+  background: #5546d7;
+  color: white;
+}
+.identity p,
+.identity small {
+  color: #606078;
+  line-height: 1.5;
+}
+.identity [role='alert'] {
+  color: #a62d37;
+}
+
+.identity.preferences {
+  width: min(470px, 94vw);
+  max-height: 88dvh;
+  overflow: auto;
+}
+.preferences[open] {
+  display: grid;
+  gap: 14px;
+}
+.preferences header,
+.preferences .member {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.preferences header button,
+.preferences .member button {
+  width: auto;
+}
+.preferences h3 {
+  border-top: 1px solid #dedee9;
+  padding-top: 16px;
+}
+.preferences input[readonly] {
+  font-family: monospace;
+  background: #f6f6fb;
+  font-size: 13px;
+}
+.preferences summary {
+  cursor: pointer;
+}
+.preferences [role='status']:not(:empty) {
+  position: sticky;
+  bottom: 0;
+  background: #efeefe;
+  color: #383184;
+  padding: 12px;
+  border-radius: 10px;
+}
+.workspace span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

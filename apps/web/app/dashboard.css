@@ -1,0 +1,390 @@
+.overview {
+  max-width: 1150px;
+}
+.overview h2 {
+  font-size: 17px;
+  letter-spacing: -0.4px;
+  margin: 0;
+}
+.overview p,
+.overview time,
+.summaryBox .heading > span,
+.legend,
+.emptyPanel p {
+  color: #64697e;
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.overview [role='alert'] {
+  color: #a63048;
+}
+.period,
+.legend,
+.legend span,
+.totals span,
+.welcome,
+.emptyPanel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.period {
+  border: 1px solid var(--line);
+  padding: 4px;
+  gap: 3px;
+  border-radius: 12px;
+}
+.period button {
+  font-size: 13px;
+}
+.period button[aria-pressed='true'] {
+  color: #5934cb;
+  background: #eee9ff;
+}
+.totals {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 26px;
+}
+.totals > div,
+.summaryBox,
+.emptyPanel {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 20px;
+  box-shadow: 0 2px 5px #22224505;
+}
+.totals span {
+  color: #565b70;
+  font-size: 13px;
+  font-weight: 550;
+}
+.totals svg,
+.emptyPanel svg,
+.welcome svg {
+  color: var(--v);
+}
+.totals strong {
+  font-size: 30px;
+  display: block;
+  margin: 13px 0 2px;
+  letter-spacing: -1px;
+  font-variant-numeric: tabular-nums;
+}
+.totals p,
+.emptyPanel h3,
+.emptyPanel p {
+  margin: 0;
+}
+.summaryBox {
+  margin: 18px 0;
+}
+.legend {
+  gap: 16px;
+  flex-wrap: wrap;
+  margin: 18px 0;
+}
+.legend b {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+}
+.overview .ok {
+  background: #198569;
+}
+.overview .failed {
+  background: #dc5369;
+}
+.overview .active {
+  background: #7453de;
+}
+.overview .cancelled {
+  background: #9ba2b6;
+}
+.bars {
+  display: flex;
+  height: 165px;
+  background: repeating-linear-gradient(#efeff5 0 1px, transparent 1px 34px);
+}
+.bars button {
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  padding: 0;
+  gap: 6px;
+  font-size: 11px;
+  color: #61667c;
+}
+.bars button[aria-pressed='true'] {
+  background: #7655da0d;
+  color: #5731c4;
+}
+.column {
+  height: 136px;
+  display: flex;
+  flex-direction: column-reverse;
+  width: 68%;
+  max-width: 46px;
+  border-radius: 5px;
+  overflow: hidden;
+}
+.readout {
+  margin: 8px 0 0;
+}
+.summaryBox details {
+  border-top: 1px solid var(--line);
+  margin-top: 10px;
+}
+.summaryBox summary {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  cursor: pointer;
+  padding: 14px 0 4px;
+}
+.summaryBox summary strong {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.summaryBox summary time {
+  width: 190px;
+  text-align: right;
+}
+.summaryBox button:not(.bars button),
+.emptyPanel button,
+.welcome button {
+  color: #6037d3;
+}
+.outcome,
+.badge.published {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: #6040ca;
+}
+.outcome:before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.outcome.Succeeded {
+  color: #107657;
+}
+.outcome.Failed,
+.outcome.TimedOut {
+  color: #b73350;
+}
+.outcome.Cancelled {
+  color: #666b7c;
+}
+.badge.published {
+  background: #f0ecff;
+}
+.welcome,
+.emptyPanel {
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+  min-height: 220px;
+}
+.welcome {
+  min-height: 90dvh;
+}
+.emptyPanel {
+  border-style: dashed;
+  margin-top: 16px;
+  background: #fbfaff;
+  box-shadow: none;
+}
+.emptyPanel > svg,
+.welcome > svg {
+  width: 33px;
+  height: 33px;
+  margin-bottom: 6px;
+}
+.shell .meta {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.shell .info {
+  min-width: 0;
+}
+.shell .card {
+  min-width: 0;
+}
+.shell .list .preview {
+  min-height: 94px;
+  height: auto;
+  align-self: stretch;
+}
+@media (max-width: 1040px) {
+  .totals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 705px) {
+  .shell aside {
+    display: grid;
+    position: static;
+    width: 100%;
+    height: auto;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    padding: 8px 10px;
+    gap: 3px;
+    overflow: visible;
+  }
+  .shell aside header {
+    display: flex;
+    grid-column: 1/3;
+    margin: 0;
+    font-size: 18px;
+    justify-content: flex-start;
+  }
+  .shell aside header i {
+    display: grid;
+    width: 30px;
+    height: 30px;
+  }
+  .shell aside header strong {
+    display: block;
+  }
+  .shell aside .bottom {
+    grid-area: 1/3/2/6;
+    display: flex;
+    justify-content: flex-end;
+    margin: 0;
+  }
+  .shell aside > button {
+    padding: 8px 1px;
+    gap: 5px;
+    flex-direction: column;
+    justify-content: center;
+    font-size: 10px;
+  }
+  .shell aside > button span {
+    display: block;
+  }
+  .shell aside .bottom button {
+    padding: 10px;
+  }
+  .shell main {
+    margin-left: 0;
+    padding: 22px 14px;
+  }
+  .shell .heading {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .shell .tools label,
+  .shell .tools input {
+    min-width: 0;
+  }
+  .shell .list .info {
+    width: 86%;
+  }
+  .shell .card .flow {
+    gap: 26px;
+  }
+  .totals {
+    gap: 9px;
+    margin-top: 18px;
+  }
+  .totals > div,
+  .summaryBox {
+    padding: 13px;
+  }
+  .totals strong {
+    font-size: 26px;
+  }
+  .totals p,
+  .totals span,
+  .legend {
+    font-size: 12px;
+  }
+  .legend {
+    gap: 9px;
+  }
+  .legend span {
+    gap: 4px;
+  }
+  .summaryBox summary {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .summaryBox summary time {
+    width: 100%;
+    text-align: left;
+  }
+  .monitor .scheduleLine,
+  .monitor .stepLine {
+    flex-wrap: wrap;
+  }
+  .monitor .runInfo {
+    padding: 0 12px 12px;
+  }
+  .monitor .stepLine span {
+    overflow-wrap: anywhere;
+  }
+  .shell .stats button {
+    min-width: 0;
+  }
+}
+@media (max-width: 420px) {
+  .shell aside > button {
+    font-size: 9px;
+  }
+  .shell aside {
+    padding-inline: 5px;
+  }
+  .shell .heading .primary {
+    font-size: 12px;
+  }
+  .shell .overview h1 {
+    font-size: 21px;
+  }
+  .period button {
+    font-size: 11px;
+    padding: 6px;
+  }
+  .shell .views button {
+    padding: 5px;
+  }
+}
+
+@media (max-width: 360px) {
+  .shell .meta {
+    font-size: 11px;
+    gap: 5px;
+  }
+  .shell .meta .outcome {
+    font-size: 11px;
+  }
+  .shell .overview .heading {
+    gap: 6px;
+  }
+  .shell .overview .totals > div {
+    padding: 10px;
+  }
+  .shell .overview .totals span {
+    gap: 5px;
+  }
+}
+.shell aside .bottom button {
+  flex-shrink: 0;
+}
+.shell .overview .column {
+  flex-shrink: 0;
+}
+.shell .overview summary:before {
+  content: '+';
+  color: #7653ce;
+  font-size: 17px;
+}
+.shell .overview details[open] summary:before {
+  content: '-';
+}
