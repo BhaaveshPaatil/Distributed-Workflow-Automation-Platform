@@ -1,0 +1,5 @@
+pnpm-lock.yaml
+docs/MASTER_BLUEPRINT.md
+dist/
+coverage/
+.next/

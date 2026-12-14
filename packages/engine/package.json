@@ -1,0 +1,8 @@
+{
+  "name": "@workflow/engine",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@workflow/contracts": "workspace:*"
+  }
+}
