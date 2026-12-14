@@ -1,6 +1,6 @@
 # Delivery gates
 
-P0 baseline approved. P1 workspace initialized. Engine delivery remains open.
+P0 baseline approved. P1 local test engine available. P2 saves completed test runs. Next persist work before execution and test recovery after an interrupted step.
 
 ## P0 — Planning
 

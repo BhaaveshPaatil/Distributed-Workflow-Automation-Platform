@@ -35,3 +35,37 @@ export type Graph = z.infer<typeof schema>;
 export type Step = z.infer<typeof step>;
 export type Block = z.infer<typeof block>;
 export type Link = z.infer<typeof link>;
+
+export const draftSchema = z.object({
+  id,
+  name: z.string().trim().min(1).max(160),
+  steps: z.array(step).min(1).max(50),
+  graph: schema.optional(),
+  star: z.boolean(),
+  trash: z.boolean().optional(),
+  color: z.number().int().min(0).max(5),
+  time: z.number().int().nonnegative(),
+  revision: z.number().int().nonnegative().default(0),
+});
+export type Draft = z.infer<typeof draftSchema>;
+export const command = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('load'), seed: z.array(draftSchema).max(500) }),
+  z.object({ action: z.literal('save'), draft: draftSchema }),
+  z.object({
+    action: z.literal('run'),
+    id,
+    graph: schema,
+    raw: z.string().max(16000),
+    requestId: z.uuid(),
+  }),
+  z.object({ action: z.literal('history'), id, offset: z.number().int().min(0).max(1000000) }),
+]);
+export type HistoryItem = {
+  id: string;
+  created: string;
+  state: string;
+  name: string;
+  version: string;
+  graph: Graph;
+  steps: { node: string; state: string; branch: string | null; simulated: boolean }[];
+};

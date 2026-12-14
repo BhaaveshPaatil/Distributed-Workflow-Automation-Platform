@@ -1,0 +1,52 @@
+datasource db {
+ provider = "postgresql"
+}
+model workflows {
+ workspace String
+ id String
+ revision Int @default(1)
+ draft Json
+ versions versions[]
+ @@id([workspace,id])
+}
+model versions {
+ workspace String
+ id String @db.Uuid
+ workflow String
+ name String
+ graph Json
+ parent workflows @relation(fields:[workspace,workflow],references:[workspace,id],onUpdate:NoAction,onDelete:NoAction)
+ runs runs[]
+ @@id([workspace,id])
+}
+model runs {
+ workspace String
+ id String @db.Uuid
+ version String @db.Uuid
+ created DateTime @default(now()) @db.Timestamptz(6)
+ state String
+ snapshot versions @relation(fields:[workspace,version],references:[workspace,id],onUpdate:NoAction,onDelete:NoAction)
+ steps steps[]
+ events outbox[]
+ @@id([workspace,id])
+ @@index([workspace,created(sort:Desc),id(sort:Desc)],map:"run_history")
+}
+model steps {
+ workspace String
+ run String @db.Uuid
+ node String
+ ordinal Int
+ state String
+ simulated Boolean
+ branch String?
+ parent runs @relation(fields:[workspace,run],references:[workspace,id],onUpdate:NoAction,onDelete:NoAction)
+ @@id([workspace,run,node])
+}
+model outbox {
+ workspace String
+ run String @db.Uuid
+ event String
+ published DateTime? @db.Timestamptz(6)
+ parent runs @relation(fields:[workspace,run],references:[workspace,id],onUpdate:NoAction,onDelete:NoAction)
+ @@id([workspace,run,event])
+}

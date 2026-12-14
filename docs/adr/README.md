@@ -30,3 +30,7 @@ Bhavesh Patil approved the [v0.2 baseline](../MASTER_BLUEPRINT.md) and all 20 de
 The npm registry lists TypeScript 5.9.3 under Apache-2.0 and the other direct development dependencies under MIT. The root manifest pins versions compatible with Node 24.13.0. ESLint 10 replaced the deprecated 9 release during setup. pnpm added a release-age exception scoped to Prettier 3.10.3. The esbuild installation script stays disabled.
 
 Check Docker Desktop commercial eligibility before business use. Verify Valkey with BullMQ and review framework, UI and provider requirements before adding those dependencies.
+
+## ADR-002 and ADR-012 local preview
+
+PostgreSQL 17.12 runs in a pinned official Alpine image. Prisma 7.10.1 (Apache-2.0) manages migrations. The database package uses parameterized pg 8.23.1 (MIT) for atomic revisions and multi-table writes. An effect 3.22.1 override addresses the initial audit advisory. This local preview uses a server-side Next.js route until the dedicated API phase.

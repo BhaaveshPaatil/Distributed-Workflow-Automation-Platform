@@ -1,4 +1,5 @@
 'use client';
+import { request } from './client';
 import Editor from './editor';
 import { useState, useEffect, useRef } from 'react';
 import {
@@ -22,7 +23,7 @@ import {
   Pencil,
   House,
 } from 'lucide-react';
-import { Flow, choices, initial, type Draft, type Step } from './flow';
+import { Flow, initial, type Draft } from './flow';
 const key = 'relay.drafts.v1';
 function age(time: number) {
   const m = Math.floor((Date.now() - time) / 60000);
@@ -47,35 +48,45 @@ export default function Home() {
     [error, warn] = useState('');
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    try {
-      const data = localStorage.getItem(key);
-      const rows = data ? JSON.parse(data) : initial();
-      if (
-        !Array.isArray(rows) ||
-        !rows.every(
-          (r) =>
-            typeof r?.name === 'string' &&
-            Array.isArray(r.steps) &&
-            r.steps.every((s: Step) => choices.includes(s)),
-        )
-      )
-        throw Error();
-      set(rows);
-      if (!data) localStorage.setItem(key, JSON.stringify(rows));
-    } catch {
-      warn('Browser storage unavailable. Changes may be lost on reload.');
+    let current = true;
+    async function load() {
+      let seed = initial();
+      try {
+        const old = localStorage.getItem(key);
+        if (old) seed = JSON.parse(old);
+      } catch {
+        warn('Browser drafts could not be imported.');
+      }
+      try {
+        const rows = await request<Draft[]>({ action: 'load', seed });
+        if (current) set(rows);
+      } catch (e) {
+        if (current) warn(e instanceof Error ? e.message : 'Unable to load database');
+      }
     }
+    void load();
+    return () => {
+      current = false;
+    };
   }, []);
-  function save(row: Draft) {
-    const next = [row, ...items.filter((x) => x.id !== row.id)];
-
+  async function save(row: Draft) {
     try {
-      localStorage.setItem(key, JSON.stringify(next));
-      set(next);
-      return true;
-    } catch {
-      warn('Unable to save changes on this device.');
-      return false;
+      const { revision } = await request<{ revision: number }>({
+        action: 'save',
+        draft: {
+          ...row,
+          revision: row.revision ?? items.find((x) => x.id === row.id)?.revision ?? 0,
+        },
+      });
+      const saved = { ...row, revision };
+      set((old) => [saved, ...old.filter((x) => x.id !== saved.id)]);
+      edit((old) => (old?.id === saved.id ? saved : old));
+      warn('');
+      return '';
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'Save failed';
+      warn(msg);
+      return msg;
     }
   }
   function navigate(page: string) {
@@ -95,6 +106,7 @@ export default function Home() {
     .sort((a, b) => (alpha ? a.name.localeCompare(b.name) : b.time - a.time));
   const fresh = () => ({
     id: crypto.randomUUID(),
+    revision: 0,
     star: false,
     time: Date.now(),
     color: items.length % 6,
@@ -325,7 +337,7 @@ export default function Home() {
           </p>
           <p>
             Drag nodes onto the canvas. Connect an output dot to an input dot and save your draft.
-            No services are connected. Clearing browser data removes your changes.
+            No services are connected. Saved drafts and test history stay in local PostgreSQL.
           </p>
         </>
       </dialog>

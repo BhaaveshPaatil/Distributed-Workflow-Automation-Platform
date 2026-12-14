@@ -14,7 +14,8 @@
     "test": "vitest run",
     "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test",
     "dev": "pnpm --filter @workflow/web dev",
-    "build": "pnpm --filter @workflow/web build"
+    "build": "pnpm --filter @workflow/web build",
+    "db:up": "node infrastructure/setup.mjs && docker compose --env-file apps/web/.env.local -f infrastructure/compose.yaml up -d --wait && pnpm --filter @workflow/database migrate"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

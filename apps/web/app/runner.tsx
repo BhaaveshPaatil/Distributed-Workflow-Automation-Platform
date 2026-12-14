@@ -1,9 +1,11 @@
 import { useRef, useState } from 'react';
 import { Play, X, CheckCircle2, AlertCircle, MinusCircle } from 'lucide-react';
-import { run, type Result } from '@workflow/engine';
+import { request } from './client';
+import History from './history';
+import { type Result } from '@workflow/engine';
 import type { Graph } from '@workflow/contracts';
 import './runner.css';
-export default function Runner({ graph }: { graph: Graph }) {
+export default function Runner({ graph, id, saved }: { graph: Graph; id: string; saved: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [raw, input] = useState(
       JSON.stringify({ message: 'Hello from Relay', approved: true }, null, 2),
@@ -11,17 +13,24 @@ export default function Runner({ graph }: { graph: Graph }) {
     [results, set] = useState<Result[]>([]),
     [error, warn] = useState('');
   const failed = results.some((r) => r.state === 'Failed');
-  function start() {
+  const [busy, pending] = useState(false);
+  async function start() {
+    pending(true);
     try {
-      set(run(graph, raw));
+      set(
+        await request<Result[]>({ action: 'run', id, requestId: crypto.randomUUID(), graph, raw }),
+      );
       warn('');
     } catch (e) {
       set([]);
       warn(e instanceof Error ? e.message : 'Invalid workflow');
+    } finally {
+      pending(false);
     }
   }
   return (
     <>
+      <History id={id} />
       <button
         className="primary runBtn"
         aria-label="Run workflow"
@@ -43,11 +52,13 @@ export default function Runner({ graph }: { graph: Graph }) {
           </button>
         </div>
         <p>
-          Local test of the current canvas. External services are simulated. Use sample data only.
+          External services are simulated. PostgreSQL stores the workflow and step outcomes only.
+          Use sample data.
         </p>
         <label>
           Trigger input · JSON
           <textarea
+            disabled={busy}
             spellCheck={false}
             value={raw}
             onChange={(e) => {
@@ -57,7 +68,8 @@ export default function Runner({ graph }: { graph: Graph }) {
             }}
           />
         </label>
-        <button className="primary" onClick={start}>
+        {!saved && <p role="alert">Save your draft before running a test.</p>}
+        <button className="primary" disabled={!saved || busy} onClick={start}>
           <Play />
           {results.length ? 'Run again' : 'Run test'}
         </button>

@@ -85,16 +85,7 @@ export function Flow({ steps }: { steps: Step[] }) {
     </span>
   );
 }
-export type Draft = {
-  id: string;
-  name: string;
-  steps: Step[];
-  graph?: import('./graph').Graph;
-  star: boolean;
-  time: number;
-  trash?: boolean;
-  color: number;
-};
+export type Draft = import('@workflow/contracts').Draft;
 export const examples: [string, Step[]][] = [
   ['Lead capture', ['Webhook', 'Sheets', 'Slack']],
   ['Daily email digest', ['Schedule', 'Map', 'Gmail']],
@@ -108,6 +99,7 @@ export function initial(): Draft[] {
     name,
     steps,
     id: String(i),
+    revision: 0,
     color: i,
     star: i === 0 || i === 2,
     time: Date.now() - [2, 48, 180, 1440, 2880, 5760][i]! * 60000,

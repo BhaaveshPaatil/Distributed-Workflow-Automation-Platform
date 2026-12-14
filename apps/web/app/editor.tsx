@@ -51,7 +51,7 @@ export default function Editor({
   close,
 }: {
   draft: Draft;
-  save: (d: Draft) => boolean;
+  save: (d: Draft) => Promise<string>;
   close: () => void;
 }) {
   const [graph, set] = useState<Graph>(() => draft.graph ?? linear(draft.steps)),
@@ -86,7 +86,7 @@ export default function Editor({
       );
     tell('Connect the new step using the dots on its sides.');
   }
-  function commit() {
+  async function commit() {
     if (!name.trim()) {
       tell('Name your workflow before saving.');
       return;
@@ -101,18 +101,18 @@ export default function Editor({
         sourceHandle,
       })),
     };
-    if (
-      save({
-        ...draft,
-        name: name.trim(),
-        time: Date.now(),
-        steps: nodes.map((n) => n.data.step),
-        graph: clean,
-      })
-    ) {
+    const error = await save({
+      ...draft,
+      name: name.trim(),
+      time: Date.now(),
+      steps: nodes.map((n) => n.data.step),
+      graph: clean,
+    });
+    if (error) tell(error);
+    else {
       mark(false);
-      tell('Draft saved locally');
-    } else tell('Unable to save. Check browser storage.');
+      tell('Draft saved to PostgreSQL');
+    }
   }
   function update(step: Step, label: string) {
     if (!selected) return;
@@ -171,7 +171,7 @@ export default function Editor({
           <Save />
           Save draft
         </button>
-        <Runner graph={graph} />{' '}
+        <Runner graph={graph} id={draft.id} saved={draft.revision > 0 && !dirty} />{' '}
       </div>
       <div
         className="canvas"
@@ -352,7 +352,7 @@ export default function Editor({
         </section>
       )}
       <div role="status" className="notice">
-        {notice || 'Local draft · Preview only'}
+        {notice || 'Local draft · Test mode'}
       </div>
     </div>
   );

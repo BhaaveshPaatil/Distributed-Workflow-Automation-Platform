@@ -37,3 +37,11 @@ No editor setup blocker. Existing lists open as paths. Version 1 local drafts ma
 P1 engine increment with P5 preview. Uncommitted changes in packages/contracts, packages/engine, apps/web (editor, runner, graph and manifest), pnpm-lock.yaml and docs. Zod 4.6.7 is MIT licensed. Frozen install, pnpm audit, pnpm check (9 tests) and pnpm build passed. Browser verification on Daily email digest extracted message, blocked Gmail on missing input and succeeded again with corrected JSON.
 
 No local runner blocker. Condition requires both outputs, including on the unfinished Payment notifications example. Results live only in the test dialog. No publishing, server execution or real integration calls. Next implement immutable workflow snapshots and transactional run storage with restart tests.
+
+## 14 December 2026 | P2 storage increment 04 | Done
+
+Uncommitted changes in infrastructure, packages/database, packages/contracts, web workspace API and editor, pnpm manifests and documentation. Follow [Docker and PostgreSQL](DOCKER.md) for local setup and inspection.
+
+Prisma validation and migration deployment succeeded. Frozen installation and audit passed. With RELAY_DB_TEST=1, pnpm check passed 10 tests including rollback, concurrent draft revision checks, isolation and snapshot immutability. Production build succeeded. Seven active drafts loaded in the browser. A Manual HTTP request test retained the same run ID and two step outcomes in SQL and the history dialog after docker restart relay-preview-db-1.
+
+No local storage blocker. Completed test history only. Single shared local workspace, simulated integrations, no background workers or retained input/output. Next persist run creation and pending work before execution, add step attempts and edge state, and test interrupted-run recovery before introducing queue delivery.
