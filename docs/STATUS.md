@@ -17,3 +17,17 @@ Git initialized on main. Files include root tooling and ignore rules, pnpm lockf
 - `pnpm audit` reported no known vulnerabilities.
 
 No local setup blocker. No runtime feature or remote CI run verified. Next implement versioned workflow contracts and invalid graph fixtures in packages/contracts and packages/engine.
+
+## 14 December 2026 · Web preview 01 · Done
+
+Owner requested a website first. This early P5 preview leaves P1 engine work open. Changes are uncommitted in apps/web, root scripts, TypeScript and ignore settings, pnpm-lock.yaml and docs. Run `pnpm dev` and open http://127.0.0.1:3000. Relay is a temporary name.
+
+Frozen installation, pnpm check, pnpm audit and pnpm build passed. Browser verification covered creating a Manual and HTTP draft, refreshing, reopening both steps and moving it to Trash. Six sample workflows remain. No setup blocker.
+
+Storage is local to the browser. Keep secrets out of draft names. The three-step previews have no execution, authentication or external connections. Next connect draft editing to versioned workflow contracts and graph validation.
+
+## 14 December 2026 · Web preview 02 · Done
+
+P5 visual editor preview, uncommitted. Updated apps/web package, lockfile, page, flow, editor styles and component, graph helpers and tests. React Flow 13.1.0 is MIT licensed. pnpm audit reported no known vulnerabilities. pnpm check passed including four tests. In the browser, moved the trigger, dropped HTTP, drew a connection, saved Manual HTTP request, reloaded and verified the visible edge and successful validation. The initial invisible connection was fixed by giving the edge SVG a nonzero viewport.
+
+No editor setup blocker. Existing lists open as paths. Version 1 local drafts may be incomplete. Dashboard previews show the first three step icons. Validation covers graph structure only. Next add shared versioned settings schemas and server validation before enabling execution.

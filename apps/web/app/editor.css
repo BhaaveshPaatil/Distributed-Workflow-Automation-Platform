@@ -1,0 +1,198 @@
+.studio {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: #fafaff;
+  position: relative;
+  overflow: hidden;
+}
+.bar,
+.row,
+.library label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.bar {
+  padding: 14px 22px;
+  background: white;
+  border-bottom: 1px solid var(--line);
+}
+.bar input {
+  font-weight: 650;
+  font-size: 17px;
+  min-width: 0;
+  width: 220px;
+}
+.validate {
+  margin-left: auto;
+  color: #6551b4;
+}
+.canvas {
+  flex: 1;
+  min-height: 0;
+}
+.canvas svg.react-flow__background {
+  width: 100%;
+  height: 100%;
+}
+.tile,
+.studio section,
+.showSteps,
+.notice {
+  border: 1px solid #dfdfea;
+  border-radius: 14px;
+  background: white;
+  box-shadow:
+    0 4px 16px #2f27510b,
+    0 1px 3px #30295208;
+}
+.tile {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 176px;
+  padding: 15px;
+  font-size: 14px;
+}
+.tile small {
+  display: block;
+  margin: 0 0 4px;
+  text-transform: uppercase;
+  font-size: 9px;
+}
+.tile strong {
+  display: block;
+  max-width: 100px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tile.picked {
+  outline: 2px solid var(--v);
+}
+.tile .react-flow__handle {
+  width: 13px;
+  height: 13px;
+  border: 2px solid white;
+  background: var(--v);
+  box-shadow: 0 0 0 1px #c5bbe9;
+}
+.appicon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  text-align: center;
+}
+.appicon svg {
+  width: 25px;
+  height: 25px;
+}
+.studio section,
+.showSteps,
+.notice {
+  position: absolute;
+  top: 92px;
+  left: 18px;
+  padding: 14px;
+  max-height: calc(100% - 185px);
+  overflow: auto;
+}
+.library {
+  width: 184px;
+}
+.row {
+  justify-content: space-between;
+  font-size: 16px;
+  margin-bottom: 10px;
+}
+.library > button {
+  width: 100%;
+  cursor: grab;
+  padding: 6px 0;
+  font-size: 13px;
+}
+.library > button > svg,
+.library label svg {
+  color: #9393a8;
+  width: 15px;
+}
+.library label,
+.properties input,
+.properties select {
+  border: 1px solid var(--line);
+  padding: 9px;
+  border-radius: 8px;
+  margin: 6px 0 14px;
+  font-size: 13px;
+  width: 100%;
+}
+.library input {
+  min-width: 0;
+}
+.studio p {
+  font-size: 12px;
+}
+.studio .properties {
+  left: auto;
+  right: 18px;
+  width: 220px;
+}
+.remove {
+  color: #ba3455;
+}
+.studio .notice {
+  bottom: 20px;
+  top: auto;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 10px 16px;
+  font-size: 12px;
+  color: #595473;
+  text-align: center;
+  pointer-events: none;
+}
+.canvas .react-flow__edge.selected path.react-flow__edge-path {
+  stroke: #4322b0 !important;
+  stroke-width: 4 !important;
+}
+@media (min-width: 760px) {
+  .canvas:has(+ .library) {
+    margin-left: 205px;
+  }
+}
+@media (max-width: 759px) {
+  .bar {
+    padding: 10px;
+    gap: 4px;
+  }
+  .bar .badge,
+  .validate span,
+  .bar .primary svg {
+    display: none;
+  }
+  .bar .primary {
+    white-space: nowrap;
+  }
+  .bar input {
+    flex: 1;
+  }
+  .studio section,
+  .showSteps {
+    top: 74px;
+  }
+  .studio .notice {
+    width: 60%;
+  }
+  .studio .library {
+    max-height: 45vh;
+  }
+}
+
+.canvas .react-flow__edges > svg:not(.react-flow__marker) {
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+}

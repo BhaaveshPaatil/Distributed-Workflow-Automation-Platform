@@ -18,5 +18,6 @@
     "packages/**/*.tsx",
     "tests/**/*.ts",
     "vitest.config.ts"
-  ]
+  ],
+  "exclude": ["apps/web"]
 }
