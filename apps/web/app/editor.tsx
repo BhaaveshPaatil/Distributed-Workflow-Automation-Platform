@@ -1,3 +1,4 @@
+import Runner from './runner';
 import { useState, useRef } from 'react';
 import {
   ReactFlow,
@@ -117,7 +118,15 @@ export default function Editor({
     if (!selected) return;
     change({
       nodes: nodes.map((n) =>
-        n.id !== selected.id ? n : { ...n, data: { ...n.data, step, label } },
+        n.id !== selected.id
+          ? n
+          : {
+              ...n,
+              data:
+                step === n.data.step
+                  ? { ...n.data, label }
+                  : { step, label, trigger: n.data.trigger },
+            },
       ),
       edges:
         step === selected.data.step
@@ -162,6 +171,7 @@ export default function Editor({
           <Save />
           Save draft
         </button>
+        <Runner graph={graph} />{' '}
       </div>
       <div
         className="canvas"
@@ -301,6 +311,25 @@ export default function Editor({
                     ))}
                 </select>
               </label>
+              {['Map', 'Condition'].includes(selected.data.step) && (
+                <label>
+                  {selected.data.step === 'Map' ? 'Extract field' : 'Boolean field'}
+                  <input
+                    maxLength={128}
+                    value={
+                      selected.data.path ?? (selected.data.step === 'Map' ? 'message' : 'approved')
+                    }
+                    onChange={(e) =>
+                      change({
+                        nodes: nodes.map((n) =>
+                          n === selected ? { ...n, data: { ...n.data, path: e.target.value } } : n,
+                        ),
+                      })
+                    }
+                  />
+                  <p>Use a dotted input path such as order.paid.</p>
+                </label>
+              )}
               {selected.data.step === 'Condition' && <p>Green is true. Pink is false.</p>}
             </>
           )}

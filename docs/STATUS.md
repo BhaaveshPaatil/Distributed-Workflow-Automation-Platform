@@ -31,3 +31,9 @@ Storage is local to the browser. Keep secrets out of draft names. The three-step
 P5 visual editor preview, uncommitted. Updated apps/web package, lockfile, page, flow, editor styles and component, graph helpers and tests. React Flow 13.1.0 is MIT licensed. pnpm audit reported no known vulnerabilities. pnpm check passed including four tests. In the browser, moved the trigger, dropped HTTP, drew a connection, saved Manual HTTP request, reloaded and verified the visible edge and successful validation. The initial invisible connection was fixed by giving the edge SVG a nonzero viewport.
 
 No editor setup blocker. Existing lists open as paths. Version 1 local drafts may be incomplete. Dashboard previews show the first three step icons. Validation covers graph structure only. Next add shared versioned settings schemas and server validation before enabling execution.
+
+## 14 December 2026 | Local test runner 03 | Done
+
+P1 engine increment with P5 preview. Uncommitted changes in packages/contracts, packages/engine, apps/web (editor, runner, graph and manifest), pnpm-lock.yaml and docs. Zod 4.6.7 is MIT licensed. Frozen install, pnpm audit, pnpm check (9 tests) and pnpm build passed. Browser verification on Daily email digest extracted message, blocked Gmail on missing input and succeeded again with corrected JSON.
+
+No local runner blocker. Condition requires both outputs, including on the unfinished Payment notifications example. Results live only in the test dialog. No publishing, server execution or real integration calls. Next implement immutable workflow snapshots and transactional run storage with restart tests.

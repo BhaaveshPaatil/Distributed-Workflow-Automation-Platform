@@ -1,0 +1,85 @@
+.studio .runner {
+  width: min(540px, 95vw);
+  max-height: 88dvh;
+  padding: 24px;
+}
+.runner h2 {
+  margin: 0;
+}
+.runner textarea,
+.runner pre {
+  display: block;
+  width: 100%;
+  font: 13px/1.5 monospace;
+  background: #f7f7fc;
+  color: #35384d;
+  border: 1px solid #e1e0ec;
+  border-radius: 9px;
+  padding: 12px;
+  overflow: auto;
+  max-height: 220px;
+  margin: 8px 0 15px;
+}
+.runner textarea {
+  height: 112px;
+  resize: vertical;
+}
+.runner details {
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: #58596c;
+}
+.runner summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 13px 0;
+  color: #28293e;
+  font-size: 14px;
+}
+.runner summary:after {
+  content: '+';
+}
+.runner details[open] summary:after {
+  content: '−';
+}
+.runner summary strong {
+  overflow-wrap: anywhere;
+}
+.runner summary span {
+  margin-left: auto;
+  font-size: 12px;
+  color: #65677a;
+}
+.runner .good {
+  color: #12835e;
+}
+.runner .bad {
+  color: #be3554;
+}
+.studio .bar .primary:not(.runBtn) {
+  background: white;
+  color: #5545a9;
+  border: 1px solid #dedaf0;
+  box-shadow: none;
+}
+@media (max-width: 840px) {
+  .studio .bar .runBtn span {
+    display: none;
+  }
+  .studio .bar .runBtn svg {
+    display: block;
+  }
+  .studio .bar .primary {
+    white-space: nowrap;
+  }
+}
+@media (max-width: 480px) {
+  .studio .bar {
+    flex-wrap: wrap;
+  }
+  .studio .bar input {
+    flex-basis: 70%;
+  }
+}

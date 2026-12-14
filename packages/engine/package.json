@@ -4,5 +4,6 @@
   "type": "module",
   "dependencies": {
     "@workflow/contracts": "workspace:*"
-  }
+  },
+  "exports": "./index.ts"
 }
