@@ -254,7 +254,7 @@ export default function Runner({
                 const credential = step.telegram?.credentialId;
                 const text = (r.output as { text?: unknown })?.text;
                 const reason = !privateWorkspace
-                  ? 'Sign in to use a saved bot.'
+                  ? 'You’re in the shared demo. Your saved bot is in your private Relay workspace.'
                   : !credential
                     ? 'Select your saved bot under Bot credential, save the draft and run a new test.'
                     : !testId
@@ -266,7 +266,14 @@ export default function Runner({
                   <div className="telegram-review" key={r.id}>
                     <strong>{r.label} · Simulation only</strong>
                     {reason || !credential || typeof text !== 'string' ? (
-                      <p>{reason}</p>
+                      <p>
+                        {reason}{' '}
+                        {!privateWorkspace && (
+                          <a href="/#credentials" target="_blank" rel="noopener noreferrer">
+                            Sign in to Relay and open Credentials ↗
+                          </a>
+                        )}
+                      </p>
                     ) : (
                       <TelegramSend
                         key={testId}

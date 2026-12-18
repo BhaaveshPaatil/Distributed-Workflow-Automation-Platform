@@ -126,3 +126,7 @@ ADR-016 scope for automatic Telegram sends uses a separate encrypted approval pe
 ## 17 December 2026 | Telegram editor actions
 
 ADR-016 implementation keeps a saved chat preference separate from each authorization. Direct sends require the current credential and workflow revision. A saved chat grants no background delivery permission.
+
+## 18 December 2026 | Telegram message fields
+
+ADR-006 implementation uses bounded named fields and calendar placeholders with explicit instant and zone. Only calendar-enabled approvals expand scheduled placeholders.

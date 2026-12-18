@@ -130,3 +130,7 @@ scheduleTelegram extends the one-time request with cron and zone. It requires a 
 ## 17 December 2026 | Telegram editor actions
 
 Authenticated telegramDestination and saveTelegramDestination read, set or forget the private destination for a saved workflow and Telegram node. runTelegram checks workflowRevision, credential revision, exact chat and text, then starts one live run or configures a schedule when schedule is provided. Progress includes the delivery receipt.
+
+## 18 December 2026 | Telegram message fields
+
+runTelegram schedule accepts optional calendar true. The client substitutes named values before submission. Only date, time and weekday placeholders remain dynamic in an approved calendar schedule.

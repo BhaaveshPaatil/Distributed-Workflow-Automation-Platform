@@ -236,18 +236,24 @@ test.runIf(process.env.RELAY_DB_TEST === '1')(
           await call({
             ...direct,
             requestId: randomUUID(),
-text:'Reminder {{date}} {{time}}',schedule: { cron: auto.cron, zone: auto.zone,calendar:true },
+            text: 'Reminder {{date}} {{time}}',
+            schedule: { cron: auto.cron, zone: auto.zone, calendar: true },
           })
         ).status,
       ).toBe(200);
-try{
-await pool().query("UPDATE schedules SET next_at=clock_timestamp()-interval '1 second' WHERE workspace=$1",[owner]);
-expect(await tick(owner)).toBeTruthy();
-for(let i=0;i<2;i++)expect(await complete((await claim(owner))!)).toBe(true);
-expect(await deliver()).toBe('sent');
-expect(calls.at(-1)).toMatch(/^true:123:Reminder [0-9-]{10} [0-9:]{5}$/);
-}finally{await disable(owner,'demo')}
-expect((await call({ ...destination, chat: null })).status).toBe(200);
+      try {
+        await pool().query(
+          "UPDATE schedules SET next_at=clock_timestamp()-interval '1 second' WHERE workspace=$1",
+          [owner],
+        );
+        expect(await tick(owner)).toBeTruthy();
+        for (let i = 0; i < 2; i++) expect(await complete((await claim(owner))!)).toBe(true);
+        expect(await deliver()).toBe('sent');
+        expect(calls.at(-1)).toMatch(/^true:123:Reminder [0-9-]{10} [0-9:]{5}$/);
+      } finally {
+        await disable(owner, 'demo');
+      }
+      expect((await call({ ...destination, chat: null })).status).toBe(200);
       expect((await call({ ...direct, requestId: randomUUID() })).status).toBe(409);
       await simulate('race');
       await simulate('lost');

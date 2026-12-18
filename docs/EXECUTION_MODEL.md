@@ -101,3 +101,7 @@ The scheduler freezes the approved text as the message input and sets approved t
 ## 17 December 2026 | Telegram editor actions
 
 For simple manual or schedule workflows with mapping and a single Telegram step, Run & send persists the send intent in the encrypted checkpoint and binds it to the request fingerprint. The worker queues a unique delivery in the successful completion transaction. Progress distinguishes provider receipt from workflow success. The Schedule action validates the saved graph without a preliminary test.
+
+## 18 December 2026 | Telegram message fields
+
+Calendar schedules render the encrypted template at the scheduled UTC instant using the approved time zone at both enrollment of the occurrence and completion. The original literal policy remains the default. Manual sends resolve calendar values locally on click.

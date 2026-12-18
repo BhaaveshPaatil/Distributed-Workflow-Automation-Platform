@@ -107,3 +107,9 @@ A recurring approval binds a saved workflow snapshot, bot revision, node, actor,
 ## 17 December 2026 | Telegram editor actions
 
 A destination is encrypted and bound to workspace, workflow, node, bot and key revision. The signed-in owner can see the saved chat ID. Forgetting a destination does not cancel independent schedule approvals. A one-click Run & send is an explicit live action. Test only never authorizes this action.
+
+## 18 December 2026 | Telegram message fields
+
+Template fields are plain text. No expressions, property traversal or recursive substitutions. Custom values stay in the editor until submission. Approved text, including substituted values, follows existing encrypted checkpoint and schedule handling. Keep secrets out of fields.
+
+The Credentials page is visible in navigation even when signed out. Only a private workspace loads credential metadata. Existing 12-hour sessions remain unchanged. Session expiry does not revoke saved bot credentials.

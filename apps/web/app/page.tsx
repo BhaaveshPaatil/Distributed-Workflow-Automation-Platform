@@ -14,6 +14,7 @@ import { Activity } from 'lucide-react';
 import Editor from './editor';
 import { useState, useEffect, useRef } from 'react';
 import {
+  KeyRound,
   Workflow,
   LayoutTemplate,
   Trash2,
@@ -94,6 +95,15 @@ export default function Home() {
   const picker = useRef<HTMLInputElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
+    const sync = () => {
+      if (window.location.hash === '#credentials') go('Credentials');
+      else go((old) => (old === 'Credentials' ? 'Workflows' : old));
+    };
+    sync();
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
+  }, []);
+  useEffect(() => {
     let current = true;
     async function load() {
       try {
@@ -147,6 +157,9 @@ export default function Home() {
     }
   }
   function navigate(page: string) {
+    if (page === 'Credentials') window.location.hash = 'credentials';
+    else if (window.location.hash === '#credentials')
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
     go(page);
     filter(false);
     search('');
@@ -271,6 +284,7 @@ export default function Home() {
             ['Dashboard', ChartColumn],
             ['Executions', Activity],
             ['Templates', LayoutTemplate],
+            ['Credentials', KeyRound],
             ['Trash', Trash2],
           ] as const
         ).map(([label, Icon]) => (
@@ -290,13 +304,37 @@ export default function Home() {
             <CircleHelp />
             <span>Help & tips</span>
           </button>
-          {email && <Credentials key={scope} />}
+
           {email && <Preferences workspace={scope} email={email} rename={rename} />}
           {email !== undefined && <Account email={email} />}
         </div>
       </aside>
       <main>
-        {section === 'Dashboard' ? (
+        {!email && section !== 'Credentials' && (
+          <div className="demo-access">
+            <span>
+              <strong>Shared demo</strong> · Sign in to open your saved workflows and bots.
+            </span>
+            <Account email={null} />
+          </div>
+        )}
+        {section === 'Credentials' ? (
+          email ? (
+            <Credentials key={scope} />
+          ) : (
+            <div className="credentials-locked">
+              <KeyRound size={28} />
+              <h1>Credentials</h1>
+              <h2>Open your private workspace</h2>
+              <p>
+                Shared demo workflows cannot access saved keys. Sign in with your existing Relay
+                account to manage your bots and API keys.
+              </p>
+              <Account email={null} />
+              <p>Relay sessions last 12 hours. Signing out leaves your saved keys in place.</p>
+            </div>
+          )
+        ) : section === 'Dashboard' ? (
           <Dashboard navigate={navigate} />
         ) : section === 'Executions' ? (
           <MonitorPage drafts={items} />

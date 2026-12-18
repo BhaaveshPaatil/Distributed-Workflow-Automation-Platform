@@ -85,3 +85,7 @@ Opt-in scheduled Telegram sends for fixed messages are implemented locally. Veri
 ## 17 December 2026 | Telegram editor actions
 
 Editor provides a dedicated Telegram bar for one-click delivery, saved private chat and direct scheduling. Broader graph types keep existing test and review controls.
+
+## 18 December 2026 | Telegram message fields
+
+Telegram message fields, calendar placeholders and next-occurrence preview added. Existing schedules remain unchanged. Live verification pending.

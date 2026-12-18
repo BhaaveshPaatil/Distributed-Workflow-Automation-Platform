@@ -98,7 +98,10 @@ export default function TelegramFields({
           />
         </div>
       )}
-      {!privateWorkspace && <p>Sign in to connect a bot.</p>}
+      <a href="/#credentials" target="_blank" rel="noopener noreferrer">
+        {privateWorkspace ? 'Manage credentials' : 'Sign in to access saved bots'} ↗
+      </a>
+      {!privateWorkspace && <p>Shared demo · Saved bots are private.</p>}
       <label>
         Simulation preview chat
         <select

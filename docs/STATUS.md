@@ -235,3 +235,11 @@ Uncommitted on 0033ae4. Changed apps/web/app credentials, account.css, editor, t
 ## 17 December 2026 | P6 task 38 | Automatic Telegram schedules
 
 Uncommitted on 0033ae4. Updated packages/contracts, packages/database migration 0014_telegram_schedule, index and vault tests, apps/api/workspace, web telegram-send, schedule-fields, monitor and runner.css, execution, API, security, roadmap and ADR notes. Offline frozen install, database migrate, pnpm format and pnpm check with RELAY_DB_TEST=1 and RELAY_QUEUE_TEST=1 passed all 61 tests across 19 files. Initial fixture bypassed handler version normalization and was correctly rejected. Fixed fixture, verified scheduler concurrency, exactly one mock callback for an occurrence, and stop before claim. API and worker pair reloaded. Owner reported earlier one-time delivery. No live schedule enabled or automatic message sent. Next verify the owner's chosen schedule and inspect the receipt.
+
+## 18 December 2026 | P6 tasks 39–40 | One-click controls and dynamic text
+
+Uncommitted on 0033ae4. Task 39 added migration 0015, API and database destination and direct execution support, editor bar, runner and schedule controls. All 61 tests passed on 17 December. Task 40 added packages/contracts Telegram template helper and tests, database calendar handling and vault test, web Telegram bar and schedule preview, API, security, execution, ADR and roadmap updates. Docker Desktop, pnpm db:up, offline frozen install and pnpm format succeeded. Fixed optional calendar type after typecheck failure. RELAY_DB_TEST=1 RELAY_QUEUE_TEST=1 pnpm check passed all 63 tests across 20 files. Started dev, api and workers. No browser or live Telegram verification for these controls yet. Next verify a user-chosen message from the saved workflow.
+
+## 18 December 2026 | P6 task 41 | Credentials navigation
+
+Uncommitted on 0033ae4. Updated apps/web/app page, credentials, runner, telegram-fields, account.css and dashboard.css. Offline frozen install and format ran. Fixed a redundant condition caught by TypeScript. pnpm check passed with 54 tests and 9 integration skips. Browser verified the signed-out Credentials link, sidebar navigation and demo banner. Private view awaits user login. Next sign in with the existing Relay account and open the saved workflow.
