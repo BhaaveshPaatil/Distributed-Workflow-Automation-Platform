@@ -263,3 +263,11 @@ Implemented and locally verified, uncommitted on 5dfc3da. Changed apps/api/{clou
 ## 18 December 2026 | P7 task 46 | Callback worker prepared
 
 Locally verified, uncommitted on 5dfc3da. Changed apps/worker queue and cloud, apps/api cloud and wake scripts, lib/qstash modules, database index, vault and vault tests, tests/wakes and qstash, package.json, render.yaml and tracking, ADR, execution and security docs. Offline frozen install and format succeeded. RELAY_DB_TEST=1 RELAY_QUEUE_TEST=1 pnpm check passed 72 tests in 24 files with installed pnpm 11.25.0. Live Upstash fixture push, pop and empty check passed. Daily 03:30 UTC preview succeeded. Duplicate deliveries tested with mock Telegram. Docker db and queue running. No Render deployment, schedule creation or real send. Next provision restricted Neon access and validate Render with a fixture before enabling schedules.
+
+## 18 December 2026 | P7 task 47 | Render environment staged
+
+Verified remote main 378cc82 with git ls-remote. Local changes only to this log and ignored .env.render.local. Neon rolled back the initial password setup. Confirmed NOLOGIN before retrying over verified TLS. Restricted relay_app login and pooled schedules SELECT LIMIT 0 passed. Node --env-file=.env.render.local loaded cloud configuration, signing receiver, Redis and worker. git check-ignore confirmed. Next match RELAY_PUBLIC_ORIGIN to the actual Render hostname, deploy the scheduler only and check health. No remote service or live schedules created.
+
+## 18 December 2026 | P7 task 48 | Private web staging
+
+Verified locally on 378cc82 in this commit. Render scheduler previously answered HTTP 204. Added private API routes, shared account handler, Vercel proxy, staging access controls and frontend/backend tests. Local environment files ignored and matching key verified. Fixed TS1295 and TS1287 by separating the web and API tests under their own TypeScript configurations. Offline frozen install, format, RELAY_DB_TEST=1 RELAY_QUEUE_TEST=1 pnpm check (74 tests, 26 files) and pnpm build passed with installed pnpm 11.25.0. Next add the web key to Render, rebuild main and deploy apps/web to Vercel. Hosted login and workflow execution unverified.

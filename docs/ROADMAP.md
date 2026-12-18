@@ -97,3 +97,7 @@ Dedicated signed scheduler ingress implemented locally. Before activation provis
 ## P7 | Callback worker staging
 
 Render free blueprint, Redis REST transport, daily UTC wake planner and opt-in Telegram dispatch prepared. Next provision a restricted Neon runtime role, deploy a private fixture, measure cold starts, and test retry and loss before allowing real sends. Full cloud API, editor schedule synchronization, reliable backlog draining and public launch remain open.
+
+## P7 | Private web staging
+
+Private Vercel to Render bridge ready for deployment checks. Verify the access prompt, cloud account, draft save and manual run before testing further integrations.

@@ -29,6 +29,7 @@ export function callbackServer(
   url: string,
   receiver: Receiver,
   wake: (issued: Date) => Promise<number>,
+  web?: (req: import('node:http').IncomingMessage) => Promise<Response>,
 ) {
   return createServer({ requestTimeout: 15000, headersTimeout: 10000 }, async (req, res) => {
     const finish = (status: number) => {
@@ -36,6 +37,24 @@ export function callbackServer(
       res.end();
     };
     if (req.method === 'GET' && req.url === '/healthz') return finish(204);
+    if (
+      web &&
+      req.method === 'POST' &&
+      (req.url === '/api/account' || req.url === '/api/workspace')
+    ) {
+      try {
+        const result = await web(req);
+        const cookie = result.headers.get('set-cookie');
+        if (cookie) res.setHeader('Set-Cookie', cookie + '; Secure');
+        res.setHeader('Content-Type', 'application/json');
+        res.setHeader('Cache-Control', 'no-store');
+        res.statusCode = result.status;
+        res.end(await result.text());
+      } catch {
+        finish(503);
+      }
+      return;
+    }
     if (req.method !== 'POST' || req.url !== path) return finish(404);
     const signature = req.headers['upstash-signature'];
     if (typeof signature !== 'string' || signature.length > 4096) return finish(401);
