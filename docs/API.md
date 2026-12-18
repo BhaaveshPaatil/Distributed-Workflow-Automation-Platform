@@ -22,6 +22,11 @@ Both endpoints use POST with application/json and require the matching browser O
 | /api/workspace | progress, cancel, review | requestId                                                |
 | /api/workspace | history                  | id, offset                                               |
 | /api/workspace | monitor                  | filter, offset                                           |
+| /api/workspace | previewSchedule          | cron, zone                                               |
+| /api/workspace | credentials              | none, owner only                                         |
+| /api/workspace | createCredential         | label, secret                                            |
+| /api/workspace | replaceCredential        | id, revision, label, secret                              |
+| /api/workspace | revokeCredential         | id, revision                                             |
 | /api/workspace | schedule                 | id, revision, graph, cron, zone                          |
 | /api/workspace | disable                  | id                                                       |
 | /api/workspace | workers                  | none                                                     |
@@ -65,3 +70,63 @@ Use Templates then Import JSON to try [the sample graph](example-workflow.json).
 Send dashboard to /api/workspace with days equal to 7 or 30. Days are UTC calendar dates including today. The response contains one row per day, including empty dates, and the five latest executions in that period. The graph counts runs by start date. Success rate divides successes by successes plus failures and timeouts. Cancelled and active runs are excluded from this rate. No completed outcomes displays a dash.
 
 The statuses action returns the latest published number, schedule flag and most recent run state for each current workflow. A publication badge indicates an existing version even if the draft has newer edits. An enabled schedule takes badge priority. Both views refresh every 15 seconds while visible.
+
+## Execution search
+
+The monitor command accepts optional query, workflow, status, from and until fields. Query matches a literal case-insensitive substring of the stored workflow name at execution time or the run UUID. Workflow uses the stable workflow ID. Status accepts Created, Running, Succeeded, Failed, TimedOut or Cancelled. Use ISO UTC timestamps for the inclusive lower and exclusive upper boundaries on creation time. Both supplied bounds must be strictly increasing.
+
+The Executions page converts inclusive local calendar dates to these boundaries. The summary cards count the whole workspace. The Failed card includes timeouts. The Failed option in the status selector matches only failures. Clear filters returns to the first page. Run duration is in milliseconds and each step log contains attempt timing and worker identity.
+
+See [local webhook delivery](WEBHOOKS.md). Authenticated owners use enableHook with workflow id and published version UUID, or disableHook with those fields and the current endpoint UUID. The signing key is returned only at enablement.
+
+## HTTP node settings
+
+Workflow nodes can carry http settings with mode (preview, fixture or public), method, url, timeoutMs, fixture and language. See [HTTP actions](HTTP.md) for limits and output examples.
+
+## Handler versions
+
+Node data accepts an optional integer handlerVersion. Parsed graphs and sanitized exports pin version 1. Unknown step names, unsupported versions and incompatible settings fail validation. HTTP settings are reserved for HTTP actions.
+
+## Map settings
+
+Single value accepts optional sourceId and path. Omitting sourceId uses current input. Omitting path defaults to message and an empty path selects the entire value. Alternatively supply fields, an array of 1 to 12 objects with key, optional sourceId and path. Output keys must be unique, trimmed, safe names up to 48 characters without dots. Paths support up to 128 characters.
+
+## Visual schedules and drafts
+
+Choose Executions > Schedule, select a saved workflow and choose Daily, Weekly, Monthly or Advanced. Preview returns three UTC instants rendered in the chosen time zone. A preview does not create work. Enable replaces the workflow's schedule. Use Disable under Active schedules to stop future runs.
+
+Save a new draft once. Toggle Autosave on for the current editor session. After a 1.5 second pause Relay saves eligible edits with the current revision. Check the save indicator before leaving. A conflict pauses autosave. Preserve your changes separately before reloading a newer version. Publishing and schedule updates remain explicit.
+
+## Local credential manager
+
+Sign in, then open Credentials. Use a non-sensitive name and a synthetic test key of 1 to 4096 printable ASCII characters without spaces. Replace requires a new value. Revoke removes the local encrypted value and is irreversible in Relay. Revoke separately at the provider if needed. Metadata includes id, label, revision, updated and revoked. See [key handling](SECURITY.md) before storing credentials.
+
+## Telegram simulation
+
+Open Templates > Telegram message demo. The Manual trigger supplies sample JSON. Map extracts message. Select Telegram to inspect the simulated output or change the sample chat. Save, run a test and expand Telegram. The result includes simulated=true and delivered=false. Choose Previous step as text for a string or Input message field for an object with a message string. Automatic mode accepts either. The simulation accepts nonblank text up to 4,096 UTF-16 code units.
+
+Optional node data.telegram settings are mode (simulation only), chat (Demo chat or Team updates), source (auto, text or message) and credentialId (workspace UUID reference). Omitting settings uses a demo bot. Private owners can select synthetic keys from Credentials. Preview models the response without verifying the reference. Never put an actual token into trigger input, step names or messages.
+
+## 17 December 2026 | Telegram credential scope and send guard
+
+Credential creation and replacement accept provider general (default) or telegram. Replacement must match the original provider. Lists include provider and usage, a distinct list of draft and version names including test snapshots.
+
+## 17 December 2026 | Telegram delivery review
+
+Signed-in Telegram test runs accept scenario telegramLost. History and monitor steps include optional delivery metadata. Send resolveTelegram with requestId, node and decision confirm or retry. Anonymous review returns 403. Duplicate or unavailable decisions return 409.
+
+## 17 December 2026 | One-time Telegram delivery
+
+A signed-in owner may submit sendTelegram with confirm true, requestId, node, credential, revision, chat (positive numeric string) and exact text. Only successful normal manual Telegram simulations are eligible. 202 means queued. History and monitor expose manual status queued, expired, rejected, limited, uncertain or sent.
+
+## 17 December 2026 | Private chat lookup
+
+Private findTelegramChat accepts a Telegram credential ID (id), revision and relay- prefixed 12-hex code. Returns only chat as a string on a unique match.
+
+## 17 December 2026 | Automatic Telegram schedules
+
+scheduleTelegram extends the one-time request with cron and zone. It requires a signed-in owner, confirm true, a recent successful normal manual run, the exact stored graph and output, an active Telegram key revision and a private numeric chat. An existing enabled schedule must be disabled first. Monitor lists automatic schedules. Disable stops future dispatch.
+
+## 17 December 2026 | Telegram editor actions
+
+Authenticated telegramDestination and saveTelegramDestination read, set or forget the private destination for a saved workflow and Telegram node. runTelegram checks workflowRevision, credential revision, exact chat and text, then starts one live run or configures a schedule when schedule is provided. Progress includes the delivery receipt.

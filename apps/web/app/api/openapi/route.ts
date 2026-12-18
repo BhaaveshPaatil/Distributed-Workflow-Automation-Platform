@@ -46,6 +46,41 @@ export function GET() {
     components: {
       securitySchemes: { session: { type: 'apiKey', in: 'cookie', name: 'relay_session' } },
     },
-    paths: { '/api/account': endpoint('account'), '/api/workspace': endpoint('workspace') },
+    paths: {
+      '/api/webhooks/{endpoint}': {
+        post: {
+          operationId: 'deliverWebhook',
+          summary: 'Receive signed local JSON',
+          servers: [{ url: 'http://127.0.0.1:3100' }],
+          parameters: [
+            {
+              in: 'path',
+              name: 'endpoint',
+              required: true,
+              schema: { type: 'string', format: 'uuid' },
+            },
+            ...['X-Relay-Timestamp', 'X-Relay-Event', 'X-Relay-Signature'].map((name) => ({
+              in: 'header',
+              name,
+              required: true,
+              schema: { type: 'string' },
+            })),
+          ],
+          requestBody: { required: true, content: { 'application/json': { schema: {} } } },
+          responses: {
+            200: { description: 'Duplicate event' },
+            202: { description: 'Run created' },
+            400: { description: 'Invalid JSON or input' },
+            401: { description: 'Invalid signature or timestamp' },
+            404: { description: 'Inactive endpoint' },
+            409: { description: 'Event ID already used with different data' },
+            413: { description: 'Body above 16000 bytes' },
+            429: { description: 'Rate limit reached' },
+          },
+        },
+      },
+      '/api/account': endpoint('account'),
+      '/api/workspace': endpoint('workspace'),
+    },
   });
 }

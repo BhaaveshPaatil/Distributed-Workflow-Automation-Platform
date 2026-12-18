@@ -14,6 +14,8 @@ export default function Versions({
   dirty: boolean;
   restore: (s: Snapshot) => void;
 }) {
+  const [issued, reveal] = useState<{ endpoint: string; secret: string }>();
+  const open = useRef(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const [rows, list] = useState<Publication[]>([]),
     [offset, page] = useState(0),
@@ -42,6 +44,8 @@ export default function Versions({
         title="Published versions"
         className="versionsToggle"
         onClick={() => {
+          open.current = true;
+          reveal(undefined);
           dialog.current?.showModal();
           void submit(() => load(0));
         }}
@@ -49,13 +53,21 @@ export default function Versions({
         <Layers />
         <span>Versions</span>
       </button>
-      <dialog className="versionsPanel" ref={dialog}>
+      <dialog
+        className="versionsPanel"
+        ref={dialog}
+        onClose={() => {
+          open.current = false;
+          reveal(undefined);
+        }}
+      >
         <header>
           <h2>Published versions</h2>
           <button onClick={() => dialog.current?.close()}>Close</button>
         </header>
         <p>
-          Publishing freezes the saved draft for local tests. Existing schedules stay unchanged.
+          Published tests can send approved HTTPS requests. For a Webhook trigger, sign in and
+          enable its local URL below.
         </p>
         <button
           className="primary"
@@ -90,6 +102,87 @@ export default function Versions({
             <p>
               {r.count} steps · {new Date(r.published).toLocaleString()}
             </p>
+            {r.webhook && (
+              <div className="hookConfig">
+                {r.endpoint ? (
+                  <>
+                    <label>
+                      Local webhook URL
+                      <input
+                        readOnly
+                        onFocus={(e) => e.target.select()}
+                        value={'http://127.0.0.1:3100/api/webhooks/' + r.endpoint}
+                      />
+                    </label>
+                    <p>
+                      Signed POST requests run this version. Use the PowerShell sender in
+                      infrastructure.
+                    </p>
+                    <button
+                      disabled={busy}
+                      onClick={() =>
+                        void submit(async () => {
+                          await request({
+                            action: 'disableHook',
+                            id,
+                            version: r.id,
+                            endpoint: r.endpoint,
+                          });
+                          reveal(undefined);
+                          await load(offset);
+                          tell('Webhook disabled. Enabling again creates a new address and key.');
+                        })
+                      }
+                    >
+                      Disable webhook
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    disabled={busy}
+                    onClick={() =>
+                      void submit(async () => {
+                        const key = await request<{ endpoint: string; secret: string }>({
+                          action: 'enableHook',
+                          id,
+                          version: r.id,
+                        });
+                        if (open.current) reveal(key);
+                        await load(offset);
+                        tell('Webhook enabled. Copy the signing key now.');
+                      })
+                    }
+                  >
+                    Enable local webhook
+                  </button>
+                )}
+                {issued && issued.endpoint === r.endpoint && (
+                  <>
+                    <label>
+                      Signing key (shown once)
+                      <input
+                        type="password"
+                        readOnly
+                        autoComplete="off"
+                        value={issued.secret}
+                        onFocus={(e) => e.target.select()}
+                      />
+                    </label>
+                    <button
+                      onClick={() =>
+                        void submit(async () => {
+                          await navigator.clipboard.writeText(issued.secret);
+                          tell('Signing key copied. Keep it private.');
+                        })
+                      }
+                    >
+                      Copy signing key
+                    </button>
+                    <p>Copy before closing. If lost, disable and enable again.</p>
+                  </>
+                )}
+              </div>
+            )}
             <footer>
               <button
                 disabled={busy}

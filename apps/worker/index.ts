@@ -1,3 +1,5 @@
+import { sendTelegram } from '@workflow/nodes';
+import { dispatchTelegram } from '@workflow/database';
 import { activeScopes, heartbeat, pool, sweep, expire, tick } from '@workflow/database';
 import { setTimeout as wait } from 'node:timers/promises';
 import { consumer, producer, publish } from './queue.ts';
@@ -22,7 +24,19 @@ process.on('message', (message) => {
 let cleanup = 0,
   pulse = 0;
 console.log(identity, 'started');
+let sending: Promise<void> | undefined;
 while (!stopping) {
+  if (!sending)
+    sending = dispatchTelegram(sendTelegram)
+      .then(
+        () => {},
+        () => {
+          console.warn('Telegram dispatch unavailable');
+        },
+      )
+      .finally(() => {
+        sending = undefined;
+      });
   try {
     const clean = Date.now() >= cleanup;
     for (const scope of await activeScopes()) {
@@ -49,5 +63,6 @@ while (!stopping) {
 }
 await worker.close();
 await queue.close();
+await sending;
 await pool().end();
 if (process.connected) process.disconnect();

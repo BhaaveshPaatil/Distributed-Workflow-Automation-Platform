@@ -77,3 +77,19 @@ test('order routing template takes one branch and skips the other at the thresho
     );
   }
 });
+
+test('templates preserve handler versions and reject unknown revisions before execution', () => {
+  const graph = template(linear(['Manual', 'Map']));
+  expect(graph.nodes.map((n) => n.data.handlerVersion)).toEqual([1, 1]);
+  graph.nodes[1]!.data.handlerVersion = 2;
+  expect(() => template(graph)).toThrow(/handler version/);
+  expect(() => run(graph, '{}')).toThrow(/handler version/);
+});
+
+test('existing demo events remain simulated and cannot send HTTP requests', () => {
+  for (const step of ['HTTP', 'Gmail', 'Stripe'] as const) {
+    const graph = linear([step, 'Map']);
+    expect(run(graph, '{"message":"test"}')[0]?.simulated).toBe(true);
+    expect(() => template(graph)).toThrow(/trigger/);
+  }
+});

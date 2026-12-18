@@ -1,9 +1,21 @@
+import TelegramBar from './telegram-bar';
+import TelegramFields from './telegram-fields';
+import { canAutosave, deferSave } from './autosave';
+import { advice } from './run-details';
+import { createContext, useContext } from 'react';
+import { testTrace, traceKey, type Status } from './test-trace';
+import { StepPreview } from './step-preview';
+import { previewStep, branchRoute } from './preview';
+import { defaultHttp } from '@workflow/contracts';
+import HttpFields from './http-fields';
 import { Undo2, Redo2 } from 'lucide-react';
 import { configurationIssue } from '@workflow/engine';
 import { begin, signature, edit, travel } from './edits';
 import Versions from './versions';
-import Runner from './runner';
-import { useState, useRef, useEffect } from 'react';
+import MapFields from './map-fields';
+import { mappingIssue } from '@workflow/engine';
+import Runner, { sample } from './runner';
+import { useMemo, useState, useRef, useEffect } from 'react';
 import {
   ReactFlow,
   Handle,
@@ -20,7 +32,13 @@ import { ArrowLeft, Plus, Trash2, GripVertical, CheckCircle2, X, Save, Search } 
 import { icons, choices, type Step, type Draft } from './flow';
 import { linear, check, problem, type Block, type Graph, type Link } from './graph';
 
-function Tile({ data, selected }: Pick<NodeProps, 'selected'> & { data: Block['data'] }) {
+const TestSteps = createContext<Map<string, Status> | undefined>(undefined);
+function Tile({
+  id,
+  data,
+  selected,
+}: Pick<NodeProps, 'id' | 'selected'> & { data: Block['data'] }) {
+  const result = useContext(TestSteps)?.get(id);
   return (
     <div className={'tile ' + (selected ? 'picked' : '')}>
       {!data.trigger && <Handle type="target" position={Position.Left} />}
@@ -28,6 +46,11 @@ function Tile({ data, selected }: Pick<NodeProps, 'selected'> & { data: Block['d
       <div>
         <small>{data.trigger ? 'Trigger' : data.step === 'Condition' ? 'Logic' : 'Action'}</small>
         <strong>{data.label}</strong>
+        {result && (
+          <span className={'test-tag ' + result.state} title={result.note}>
+            {result.text}
+          </span>
+        )}
       </div>
       {data.step === 'Condition' ? (
         ['true', 'false'].map((port, i) => (
@@ -51,10 +74,12 @@ const triggers: Step[] = ['Manual', 'Schedule', 'Webhook'];
 const uid = () => crypto.randomUUID();
 export default function Editor({
   draft,
+  privateWorkspace,
   save,
   close,
 }: {
   draft: Draft;
+  privateWorkspace: boolean;
   save: (d: Draft) => Promise<string>;
   close: () => void;
 }) {
@@ -62,8 +87,29 @@ export default function Editor({
     begin({ graph: draft.graph ?? linear(draft.steps), name: draft.name }),
   );
   const { graph, name } = history.now;
+  const botNode =
+    privateWorkspace &&
+    graph.nodes.filter((n) => n.data.step === 'Telegram').length === 1 &&
+    graph.nodes.every((n) => ['Manual', 'Schedule', 'Telegram', 'Map'].includes(n.data.step))
+      ? graph.nodes.find((n) => n.data.step === 'Telegram')
+      : undefined;
+  const bot = botNode?.data.telegram?.credentialId;
+  const [raw, input] = useState(() => sample(graph));
+  const [observed, observe] = useState(new Map<string, string[]>());
   const [saved, baseline] = useState(() => signature(history.now));
-  const dirty = signature(history.now) !== saved;
+  const snapshot = signature(history.now);
+  const dirty = snapshot !== saved;
+  const [automatic, auto] = useState(false);
+  const [saveError, saveIssue] = useState('');
+  const inFlight = useRef(false);
+  const key = traceKey(graph, name, draft.revision);
+  const [view, setView] = useState<{
+    key: string;
+    generation: number;
+    trace?: ReturnType<typeof testTrace> | undefined;
+  }>({ key, generation: 0 });
+  if (view.key !== key) setView({ key, generation: view.generation + 1 });
+  const trace = view.key === key ? view.trace : undefined;
   const drag = useRef('');
   const [query, search] = useState(''),
     [notice, tell] = useState(''),
@@ -78,6 +124,22 @@ export default function Editor({
   }, [dirty]);
   const { nodes, edges } = graph;
   const selected = nodes.find((n) => 'selected' in n && n.selected);
+  const detail = selected && trace?.steps.get(selected.id);
+  const previewId =
+    selected &&
+    (selected.data.step === 'Map' ||
+      selected.data.step === 'Condition' ||
+      selected.data.step === 'Telegram')
+      ? selected.id
+      : undefined;
+  const [local, setLocal] = useState<{ id: string; raw: string }>();
+  if (local && local.id !== previewId) setLocal(undefined);
+  const sampleInput = local?.id === previewId ? (local?.raw ?? raw) : raw;
+  const preview = useMemo(
+    () => (previewId ? previewStep(graph, previewId, sampleInput) : undefined),
+    [graph, previewId, sampleInput],
+  );
+  const route = branchRoute(graph, preview);
   const link = edges.find((e) => 'selected' in e && e.selected);
   function change(patch: Partial<Graph>, edited = true, group = '', title?: string) {
     const at = Date.now();
@@ -116,12 +178,44 @@ export default function Editor({
         'field:' + selected.id + ':' + field,
       );
   }
+  const failurePanel = useRef<HTMLDivElement>(null);
+  const failures = trace?.failures ?? [];
+  const currentFailure = failures.findIndex((f) => f.id === selected?.id);
+  const causes = selected ? trace?.causes.get(selected.id) : undefined;
+  function focusStep(target: Block) {
+    change(
+      {
+        nodes: nodes.map((n) => ({ ...n, selected: n === target })),
+        edges: edges.map((e) => ({ ...e, selected: false })),
+      },
+      false,
+    );
+    void api.current?.setCenter(target.position.x + 95, target.position.y + 40, {
+      zoom: 1,
+      duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 220,
+    });
+  }
+  function visitFailure(id: string) {
+    const failure = nodes.find((n) => n.id === id);
+    if (!failure || trace?.steps.get(id)?.state !== 'Failed') return;
+    tell('');
+    focusStep(failure);
+    requestAnimationFrame(() => {
+      const panel = failurePanel.current;
+      if (panel) {
+        panel.parentElement?.scrollTo({ top: 0 });
+        panel.focus({ preventScroll: true });
+      }
+    });
+  }
+  const first = failures[0];
+  const goToFailure = first ? () => visitFailure(first.id) : undefined;
   function validate() {
     const issue = check(graph);
     tell(issue || 'Graph valid - All steps connected');
     if (!issue) return;
     const target =
-      nodes.find((n) => configurationIssue(n.data)) ??
+      nodes.find((n) => configurationIssue(n.data) || mappingIssue(graph, n.id)) ??
       nodes.find((n) => !n.data.trigger && !edges.some((e) => e.target === n.id)) ??
       nodes.find(
         (n) =>
@@ -130,19 +224,7 @@ export default function Editor({
             (p) => !edges.some((e) => e.source === n.id && e.sourceHandle === p),
           ),
       );
-    if (target) {
-      change(
-        {
-          nodes: nodes.map((n) => ({ ...n, selected: n === target })),
-          edges: edges.map((e) => ({ ...e, selected: false })),
-        },
-        false,
-      );
-      void api.current?.setCenter(target.position.x + 80, target.position.y + 30, {
-        zoom: 1,
-        duration: 220,
-      });
-    }
+    if (target) focusStep(target);
   }
   function add(step: Step, point?: { x: number; y: number }) {
     if (nodes.length >= 50) {
@@ -155,7 +237,16 @@ export default function Editor({
     }
     const last = nodes[nodes.length - 1];
     const position = point ?? { x: (last?.position.x ?? 0) + 255, y: last?.position.y ?? 0 };
-    const node = { id: uid(), position, data: { step, label: step, trigger: false } };
+    const node = {
+      id: uid(),
+      position,
+      data: {
+        step,
+        label: step,
+        trigger: false,
+        ...(step === 'HTTP' ? { http: defaultHttp } : {}),
+      },
+    };
     if (window.matchMedia('(max-width: 759px)').matches) palette(false);
     change({ nodes: [...nodes, node] });
     if (!point)
@@ -164,11 +255,7 @@ export default function Editor({
       );
     tell('Connect the new step using the dots on its sides.');
   }
-  async function commit() {
-    if (!name.trim()) {
-      tell('Name your workflow before saving.');
-      return;
-    }
+  function rowForSave(): Draft {
     const clean: Graph = {
       version: 1,
       nodes: nodes.map(({ id, data, position }) => ({ id, data, position })),
@@ -179,24 +266,40 @@ export default function Editor({
         sourceHandle,
       })),
     };
-    if (nodes.some((n) => !n.data.label.trim())) {
-      validate();
-      return;
-    }
-    record((h) => ({ ...h, group: '' }));
-    pending(true);
-    const error = await save({
+    return {
       ...draft,
       name: name.trim(),
       time: Date.now(),
       steps: nodes.map((n) => n.data.step),
       graph: clean,
-    });
+    };
+  }
+  const eligible = dirty && automatic && !saving && !saveError && canAutosave(rowForSave());
+  useEffect(() => {
+    if (!eligible) return;
+    return deferSave(() => void commit(true));
+  }, [snapshot, eligible, draft.revision]);
+  async function commit(background = false) {
+    if (inFlight.current) return;
+    if (!name.trim()) {
+      tell('Name your workflow before saving.');
+      return;
+    }
+    if (nodes.some((n) => !n.data.label.trim())) {
+      validate();
+      return;
+    }
+    record((h) => ({ ...h, group: '' }));
+    inFlight.current = true;
+    pending(true);
+    const error = await save(rowForSave());
+    inFlight.current = false;
     pending(false);
+    saveIssue(error);
     if (error) tell(error);
     else {
       baseline(signature(history.now));
-      tell('Draft saved to PostgreSQL');
+      tell(background ? 'Draft autosaved' : 'Draft saved to PostgreSQL');
     }
   }
   function update(step: Step, label: string) {
@@ -210,7 +313,12 @@ export default function Editor({
               data:
                 step === n.data.step
                   ? { ...n.data, label }
-                  : { step, label, trigger: n.data.trigger },
+                  : {
+                      step,
+                      label,
+                      trigger: n.data.trigger,
+                      ...(step === 'HTTP' ? { http: defaultHttp } : {}),
+                    },
             },
       ),
       edges:
@@ -222,10 +330,11 @@ export default function Editor({
     });
   }
   return (
-    <div className="studio">
+    <div className={bot ? 'studio has-telegram' : 'studio'}>
       <div className="bar">
         <button
           aria-label="Back to workflows"
+          disabled={saving}
           onClick={() => {
             if (!dirty || confirm('Discard unsaved changes?')) close();
           }}
@@ -259,26 +368,56 @@ export default function Editor({
             <Redo2 />
           </button>
         </div>
-        <span className="badge">{dirty ? 'Unsaved' : 'Draft'}</span>
+        <button
+          type="button"
+          className="autosave-toggle"
+          aria-label="Autosave"
+          aria-pressed={automatic}
+          title="After the first manual save, save edits after 1.5 seconds. Applies while this editor is open."
+          onClick={() => auto(!automatic)}
+        >
+          Autosave {automatic ? 'on' : 'off'}
+        </button>
         <button className="validate" title="Check connections" onClick={validate}>
           <CheckCircle2 />
           <span>Validate</span>
         </button>
-        <button className="primary" disabled={saving} onClick={commit}>
+        <button className="primary" disabled={saving} onClick={() => void commit()}>
           <Save />
           Save draft
         </button>
         <Versions
           id={draft.id}
           revision={draft.revision}
-          dirty={dirty}
+          dirty={dirty || saving}
           restore={(item) => {
             change(item.graph, true, '', item.name);
             tell('Restored to editor. Save to keep these changes.');
             requestAnimationFrame(() => api.current?.fitView({ padding: 0.2 }));
           }}
         />
-        <Runner graph={graph} id={draft.id} saved={draft.revision > 0 && !dirty} />{' '}
+        <Runner
+          quick={!!bot}
+          privateWorkspace={privateWorkspace}
+          goToFailure={goToFailure}
+          raw={raw}
+          input={input}
+          observe={observe}
+          completed={(results) => {
+            tell('');
+            setView((current) =>
+              current.generation === view.generation
+                ? {
+                    ...current,
+                    trace: results ? testTrace(results, nodes.length, edges) : undefined,
+                  }
+                : current,
+            );
+          }}
+          graph={graph}
+          id={draft.id}
+          saved={draft.revision > 0 && !dirty && !saving}
+        />{' '}
       </div>
       <div
         className="canvas"
@@ -293,58 +432,75 @@ export default function Editor({
             add(s, api.current?.screenToFlowPosition({ x: e.clientX, y: e.clientY }));
         }}
       >
-        <ReactFlow<Block, Link>
-          nodes={nodes.map((n) => ({ ...n, type: 'relay', deletable: !n.data.trigger }))}
-          edges={edges.map((e) => ({ ...e, label: e.sourceHandle ?? '' }))}
-          forceColorMode="light"
-          nodeTypes={nodeTypes}
-          minZoom={0.12}
-          fitView
-          fitViewOptions={{ maxZoom: 1.1, padding: 0.2 }}
-          onInit={(r) => {
-            api.current = r;
-          }}
-          onNodeDragStart={() => {
-            drag.current = 'drag:' + uid();
-          }}
-          onNodeDragStop={() => {
-            drag.current = '';
-          }}
-          onNodesChange={(changes) => {
-            change(
-              { nodes: changes.applyTo(nodes) },
-              changes.toArray().some((c) => c.type === 'remove' || c.type === 'position'),
-              changes.toArray().some((c) => c.type === 'remove')
-                ? 'remove'
-                : drag.current || 'position',
-            );
-          }}
-          onEdgesChange={(changes) =>
-            change(
-              { edges: changes.applyTo(edges) },
-              changes.toArray().some((c) => c.type === 'remove'),
-              'remove',
-            )
-          }
-          onConnect={(c) => {
-            if (edges.length >= 200) {
-              tell('Workflow limit reached (200 connections).');
-              return;
+        <TestSteps.Provider value={trace?.steps}>
+          <ReactFlow<Block, Link>
+            nodes={nodes.map((n) => ({ ...n, type: 'relay', deletable: !n.data.trigger }))}
+            edges={edges.map((e) => {
+              if (!route || route.source !== e.source) return { ...e, label: e.sourceHandle ?? '' };
+              const active = e.sourceHandle === route.branch;
+              const color = active ? route.color : '#a6a5b5';
+              return {
+                ...e,
+                label: active ? e.sourceHandle + ' • selected' : (e.sourceHandle ?? ''),
+                style: {
+                  stroke: color,
+                  strokeWidth: active ? 4 : 2,
+                  strokeDasharray: active ? 'none' : '5 5',
+                },
+                markerEnd: { type: MarkerType.ArrowClosed, color },
+                labelStyle: { fill: active ? color : '#64647a', fontWeight: active ? 700 : 400 },
+              };
+            })}
+            forceColorMode="light"
+            nodeTypes={nodeTypes}
+            minZoom={0.12}
+            fitView
+            fitViewOptions={{ maxZoom: 1.1, padding: 0.2 }}
+            onInit={(r) => {
+              api.current = r;
+            }}
+            onNodeDragStart={() => {
+              drag.current = 'drag:' + uid();
+            }}
+            onNodeDragStop={() => {
+              drag.current = '';
+            }}
+            onNodesChange={(changes) => {
+              change(
+                { nodes: changes.applyTo(nodes) },
+                changes.toArray().some((c) => c.type === 'remove' || c.type === 'position'),
+                changes.toArray().some((c) => c.type === 'remove')
+                  ? 'remove'
+                  : drag.current || 'position',
+              );
+            }}
+            onEdgesChange={(changes) =>
+              change(
+                { edges: changes.applyTo(edges) },
+                changes.toArray().some((c) => c.type === 'remove'),
+                'remove',
+              )
             }
-            const e = { ...c, id: uid(), sourceHandle: c.sourceHandle ?? null };
-            const issue = problem(graph, e);
-            if (issue) tell(issue);
-            else change({ edges: [...edges, e] });
-          }}
-          defaultEdgeOptions={{
-            style: { stroke: '#896bea', strokeWidth: 2 },
-            markerEnd: { type: MarkerType.ArrowClosed, color: '#896bea' },
-          }}
-          deleteKeyCode={['Backspace', 'Delete']}
-        >
-          <Background gap={18} size={1.2} color="#d8d7e6" />
-          <Controls showInteractive={false} />
-        </ReactFlow>
+            onConnect={(c) => {
+              if (edges.length >= 200) {
+                tell('Workflow limit reached (200 connections).');
+                return;
+              }
+              const e = { ...c, id: uid(), sourceHandle: c.sourceHandle ?? null };
+              const issue = problem(graph, e);
+              if (issue) tell(issue);
+              else change({ edges: [...edges, e] });
+            }}
+            defaultEdgeOptions={{
+              style: { stroke: '#896bea', strokeWidth: 2 },
+              markerEnd: { type: MarkerType.ArrowClosed, color: '#896bea' },
+            }}
+            deleteKeyCode={['Backspace', 'Delete']}
+          >
+            <Background gap={18} size={1.2} color="#d8d7e6" />
+            <Controls showInteractive={false} />
+          </ReactFlow>
+        </TestSteps.Provider>
       </div>
 
       {panel ? (
@@ -407,6 +563,37 @@ export default function Editor({
               <X />
             </button>
           </div>
+          {detail && (
+            <div className="test-detail" ref={failurePanel} tabIndex={-1}>
+              <span className={'test-tag ' + detail.state}>Last test · {detail.text}</span>
+              {detail.note && <p>{detail.note}</p>}
+              {detail.state === 'Failed' && (
+                <div className="fix-hint">
+                  <strong>How to fix</strong>
+                  <p>
+                    {advice(detail.note ?? '') ||
+                      'Inspect the input and settings for this step, then run another test.'}
+                  </p>
+                </div>
+              )}
+              {causes && causes.length > 0 && (
+                <div className="cause-links">
+                  <strong>Blocked by</strong>
+                  {causes.map((id) => (
+                    <button
+                      key={id}
+                      className="failure-link"
+                      type="button"
+                      onClick={() => visitFailure(id)}
+                    >
+                      {nodes.findIndex((n) => n.id === id) + 1}.{' '}
+                      {nodes.find((n) => n.id === id)?.data.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
           {selected && (
             <>
               <label>
@@ -433,14 +620,36 @@ export default function Editor({
                     ))}
                 </select>
               </label>
-              {['Map', 'Condition'].includes(selected.data.step) && (
+              {preview && (
+                <StepPreview
+                  telegram={selected.data.step === 'Telegram'}
+                  key={selected.id}
+                  preview={preview}
+                  route={route}
+                  condition={selected.data.step === 'Condition'}
+                  sample={sampleInput}
+                  edited={!!local}
+                  setOverride={(value) =>
+                    setLocal(value === undefined ? undefined : { id: selected.id, raw: value })
+                  }
+                />
+              )}
+              {selected.data.step === 'Map' && (
+                <MapFields
+                  key={selected.id}
+                  graph={graph}
+                  node={selected}
+                  change={configure}
+                  sample={sampleInput}
+                  observed={observed}
+                />
+              )}
+              {selected.data.step === 'Condition' && (
                 <label>
-                  {selected.data.step === 'Map' ? 'Extract field' : 'Input field'}
+                  Input field
                   <input
                     maxLength={128}
-                    value={
-                      selected.data.path ?? (selected.data.step === 'Map' ? 'message' : 'approved')
-                    }
+                    value={selected.data.path ?? 'approved'}
                     onChange={(e) => configure({ path: e.target.value }, 'path')}
                   />
                   <p>Use a dotted input path such as order.paid.</p>
@@ -478,15 +687,36 @@ export default function Editor({
                       />
                     </label>
                   )}
-                  <p>Green is true. Pink is false. Connect both outputs.</p>
+                  <p>The solid line follows your sample. Connect both outputs.</p>
                 </>
               )}
               {configurationIssue(selected.data) && (
                 <p role="alert">{configurationIssue(selected.data)}</p>
               )}
-              {!['Condition', 'Manual', 'Map'].includes(selected.data.step) && (
-                <p>Simulation only. This step passes input through unchanged.</p>
+              {selected.data.step === 'Webhook' && (
+                <p>
+                  Save and publish, then open Versions to enable signed requests from this computer.
+                </p>
               )}
+              {selected.data.step === 'HTTP' && !selected.data.trigger && (
+                <HttpFields
+                  settings={selected.data.http}
+                  change={(http, field) => configure({ http }, field)}
+                />
+              )}
+              {selected.data.step === 'Telegram' && (
+                <TelegramFields
+                  saved={draft.revision > 0 && !dirty && !saving}
+                  saveDraft={() => void commit()}
+                  key={selected.id}
+                  privateWorkspace={privateWorkspace}
+                  settings={selected.data.telegram}
+                  change={(telegram) => configure({ telegram }, 'telegram')}
+                />
+              )}
+              {!['Condition', 'Manual', 'Map', 'Webhook', 'HTTP', 'Telegram'].includes(
+                selected.data.step,
+              ) && <p>Simulation only. This step passes input through unchanged.</p>}
             </>
           )}
           {!selected?.data.trigger && (
@@ -508,8 +738,72 @@ export default function Editor({
         </section>
       )}
       <div role="status" className="notice">
-        {notice || 'Local draft · Test mode'}
+        {saving
+          ? 'Saving draft…'
+          : saveError
+            ? 'Save paused. ' + saveError
+            : notice ||
+              trace?.summary ||
+              (dirty
+                ? automatic
+                  ? draft.revision === 0
+                    ? 'Save once to start autosave'
+                    : eligible
+                      ? 'Unsaved · Autosave pending'
+                      : 'Unsaved · Check step settings'
+                  : 'Unsaved changes'
+                : 'Local draft · Test mode')}
+        {failures.length > 1 && currentFailure >= 0 ? (
+          <div className="failure-nav">
+            <button
+              type="button"
+              className="failure-link"
+              aria-label="Previous failure"
+              onClick={() =>
+                visitFailure(failures[(currentFailure + failures.length - 1) % failures.length]!.id)
+              }
+            >
+              Previous
+            </button>
+            <span>
+              {currentFailure + 1} of {failures.length}
+            </span>
+            <button
+              type="button"
+              className="failure-link"
+              aria-label="Next failure"
+              onClick={() => visitFailure(failures[(currentFailure + 1) % failures.length]!.id)}
+            >
+              Next
+            </button>
+          </div>
+        ) : (
+          goToFailure && (
+            <button type="button" className="failure-link" onClick={goToFailure}>
+              Go to failed step
+            </button>
+          )
+        )}
+        {trace && (
+          <button
+            type="button"
+            aria-label="Clear test results"
+            onClick={() => setView({ ...view, trace: undefined })}
+          >
+            <X size={14} />
+          </button>
+        )}
       </div>
+      {botNode && bot && (
+        <TelegramBar
+          key={JSON.stringify([draft.id, botNode.id, bot])}
+          id={draft.id}
+          node={botNode.id}
+          credential={bot}
+          revision={draft.revision}
+          saved={!saving && !dirty && draft.revision > 0}
+        />
+      )}
     </div>
   );
 }

@@ -54,3 +54,75 @@ Owner authority remains tied to the session and workspaces.owner. Local membersh
 ## ADR-004 and ADR-015 local publication
 
 Graph schema v1 snapshots retain their step types and graph data. A published test reuses that exact snapshot. Handler version pinning is still required before real integrations. Portable templates intentionally retain only structure.
+
+## ADR-017 execution inspection
+
+Run and attempt timings come from persisted timestamps. Workspace-scoped filtering precedes pagination. Existing history remains available without a schema migration.
+
+## ADR-002, ADR-003 and ADR-008 signed local delivery
+
+The sender authenticates exact bytes. PostgreSQL serializes acceptance per published endpoint. Version-scoped event IDs deduplicate run creation. External side effects retain the at-least-once limitations. See [webhooks](../WEBHOOKS.md).
+
+## ADR-008 implementation, 15 December 2026
+
+The worker enforces [HTTP restrictions](../HTTP.md) in packages/nodes. Controlled local POST enables data flow tests while external writes await credential handling and uncertain outcome resolution.
+
+## ADR-015 implementation, 16 December 2026
+
+Graph version and handlerVersion evolve separately. The shared registry in packages/contracts describes all 13 built-ins. Missing handlerVersion always means v1. Keep old implementations available when introducing a new version and migrate through a new publication. Workers resolve trusted code in packages/nodes. Pure decisions stay in packages/engine.
+
+## ADR-006 implementation, 16 December 2026
+
+Map stores structured references to stable ancestor IDs and dotted paths. Single value preserves the previous scalar behavior. Named fields create a flat JSON object with up to 12 entries. The editor suggests up to 100 paths per test output. These are local implementation limits.
+
+## ADR-001 and ADR-006 implementation, 16 December 2026
+
+Live Map preview shares engine transitions and the order fixture response shape. Sample edits remain local to the selected Map. A preview cannot authorize an execution or publish work.
+
+## ADR-004 implementation, 16 December 2026
+
+The editor reads the branch returned by the engine and labels every connection on that output. The preview stops at the selected condition.
+
+## ADR-011 implementation, 16 December 2026
+
+Use completed worker results to distinguish skipped and blocked steps. Editor changes invalidate the overlay and late results from earlier edits are ignored. Selection alone leaves the overlay intact.
+
+## ADR-011 implementation, 16 December 2026
+
+Failure navigation resolves the first failed node by ID and reuses execution history guidance. It preserves the draft and test input.
+
+## ADR-004 and ADR-011 implementation, 16 December 2026
+
+Trace blocked steps back through active dependencies. Deduplicate causes by step ID at joins and retain failure completion order. Global navigation cycles through all failures independently of the selected branch.
+
+## ADR-008, ADR-013 and ADR-014 implementation, 16 December 2026
+
+Reuse the scheduler parser for read-only previews. Use a separate local encryption key for owner-scoped credential storage and revision checks for replacement and revocation. Keep private material outside workflow definitions. Optional autosave reuses draft revision checks and serializes writes in each editor.
+
+## ADR-015 and ADR-016 implementation, 17 December 2026
+
+Telegram v1 is simulation only. Preserve this behavior for saved workflows. Introduce live delivery as an explicit version with separate authorization and recovery rules.
+
+## 17 December 2026 | Telegram credential scope and send guard
+
+ADR-016 implementation uses a committed uncertain reservation before a potential send. Any existing reservation suppresses another attempt for the same step. This trades automatic recovery for duplicate prevention within one run. Separate runs are independent.
+
+## 17 December 2026 | Telegram delivery review
+
+ADR-016 local drill preserves the immutable failed run and records a separate resolution. The pure retry has no external effects. Live delivery still requires a separate durable dispatch protocol and run-level review state.
+
+## 17 December 2026 | One-time Telegram delivery
+
+ADR-015 and ADR-016 keep v1 simulations stable. One-time Telegram delivery has a separate approval and dispatch ledger. A worker crash after claim leaves an uncertain outcome. Delivery review drills apply only to simulations.
+
+## 17 December 2026 | Private chat lookup
+
+ADR-008 implementation uses the existing pinned Telegram transport and scoped secret access for on-demand chat lookup. Send approval stays separate.
+
+## 17 December 2026 | Automatic Telegram schedules
+
+ADR-016 scope for automatic Telegram sends uses a separate encrypted approval per schedule generation. Workflow edits do not expand permission. Stopping destroys the stored policy. An already claimed request may finish.
+
+## 17 December 2026 | Telegram editor actions
+
+ADR-016 implementation keeps a saved chat preference separate from each authorization. Direct sends require the current credential and workflow revision. A saved chat grants no background delivery permission.

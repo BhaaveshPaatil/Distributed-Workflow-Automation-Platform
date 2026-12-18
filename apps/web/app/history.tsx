@@ -1,3 +1,4 @@
+import { TelegramReview, AttemptList, advice, elapsed } from './run-details';
 import { useRef, useState } from 'react';
 import { History as Clock, X } from 'lucide-react';
 import type { HistoryItem } from '@workflow/contracts';
@@ -59,14 +60,23 @@ export default function History({ id }: { id: string }) {
                   }
                 >
                   {item.state}
+                  {item.steps.some((s) => s.delivery && !s.delivery.decision) &&
+                    ' · Review Telegram'}
                 </strong>
                 {new Date(item.created).toLocaleString()}
-                <span>{item.steps.length} steps</span>
+                <span>
+                  {item.steps.length} steps / {elapsed(item.duration)}
+                </span>
               </summary>
               <p>
                 {item.name}
                 {item.publication ? ' v' + item.publication : ''} · Run {item.id}
               </p>
+              {item.reason && (
+                <p>
+                  {item.reason} {advice(item.reason)}
+                </p>
+              )}
               {item.steps.map((s) => (
                 <div className="stepHistory" key={s.node}>
                   <p className="row">
@@ -78,25 +88,23 @@ export default function History({ id }: { id: string }) {
                       {s.branch ? ' · ' + s.branch : ''}
                     </span>
                   </p>
-                  {s.log.map((attempt) => (
-                    <div className="attempt" key={attempt.number}>
-                      <span>
-                        Attempt {attempt.number} {attempt.worker && ' / ' + attempt.worker}
-                      </span>
-                      <time>{new Date(attempt.started).toLocaleTimeString()}</time>
-                      <strong
-                        className={
-                          attempt.state === 'Succeeded'
-                            ? 'good'
-                            : attempt.state === 'Running'
-                              ? ''
-                              : 'bad'
-                        }
-                      >
-                        {attempt.state}
-                      </strong>
-                    </div>
-                  ))}
+                  {s.manual && (
+                    <p>
+                      <strong>Live Telegram · {s.manual}</strong>
+                      {s.manual === 'uncertain'
+                        ? ' — Check the chat. Do not resend.'
+                        : s.manual === 'limited'
+                          ? ' — Bot rate limit reached.'
+                          : ''}
+                    </p>
+                  )}
+                  <TelegramReview
+                    delivery={s.delivery}
+                    run={item.id}
+                    node={s.node}
+                    refresh={() => void load(offset)}
+                  />
+                  <AttemptList log={s.log} />
                 </div>
               ))}
               <details>

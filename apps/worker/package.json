@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@workflow/nodes": "workspace:*",
     "@workflow/database": "workspace:*",
     "@workflow/engine": "workspace:*",
     "bullmq": "6.7.14",

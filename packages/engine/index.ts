@@ -1,4 +1,12 @@
-import { schema, type Graph, type Link } from '@workflow/contracts';
+import {
+  defaultTelegram,
+  resolveHandler,
+  readUrl,
+  type HttpOutcome,
+  schema,
+  type Graph,
+  type Link,
+} from '@workflow/contracts';
 function reach(start: string, edges: Link[]) {
   const seen = new Set([start]);
   for (const id of seen) for (const edge of edges) if (edge.source === id) seen.add(edge.target);
@@ -24,10 +32,43 @@ export function problem(g: Graph, e: Link) {
   if (reach(e.target, g.edges).has(e.source)) return 'This connection would create a cycle';
   return '';
 }
+export function upstream(graph: Graph, id: string) {
+  const ancestors = reach(
+    id,
+    graph.edges.map((e) => ({ ...e, source: e.target, target: e.source })),
+  );
+  return graph.nodes.filter((n) => n.id !== id && ancestors.has(n.id));
+}
+export function safeKey(key: string) {
+  return (
+    !!key.trim() && !['constructor', 'prototype', '__proto__'].includes(key) && !key.includes('.')
+  );
+}
+export function mappingIssue(graph: Graph, id: string) {
+  const data = graph.nodes.find((n) => n.id === id)?.data;
+  if (data?.step !== 'Map') return '';
+  const sources = upstream(graph, id);
+  const keys = new Set<string>();
+  for (const field of data.fields ?? [{ sourceId: data.sourceId, path: data.path, key: 'value' }]) {
+    if (field.sourceId !== undefined && !sources.some((n) => n.id === field.sourceId))
+      return 'Choose a connected upstream source';
+    if (!safeKey(field.key) || field.key.trim() !== field.key || keys.has(field.key))
+      return 'Use unique output names without dots or reserved keys';
+    keys.add(field.key);
+    if (field.path && !field.path.split('.').every(safeKey)) return 'Unsafe or empty field path';
+  }
+  return '';
+}
 export function configurationIssue(data: Graph['nodes'][number]['data']) {
+  if (data.http) {
+    if (data.step !== 'HTTP' || data.trigger) return 'HTTP settings require an action step';
+    if (data.http.mode === 'public' && (data.http.method !== 'GET' || !readUrl(data.http.url)))
+      return 'Use an approved HTTPS GET URL with no credentials, query or fragment';
+  }
   if (!data.label.trim()) return 'Enter a step label';
   if (data.step !== 'Condition' && data.step !== 'Map') return '';
   if (
+    !(data.step === 'Map' && data.path === '') &&
     data.path !== undefined &&
     data.path
       .split('.')
@@ -43,7 +84,7 @@ export function configurationIssue(data: Graph['nodes'][number]['data']) {
 }
 export function check(g: Graph) {
   for (const n of g.nodes) {
-    const issue = configurationIssue(n.data);
+    const issue = configurationIssue(n.data) || mappingIssue(g, n.id);
     if (issue) return (n.data.label || n.data.step) + ': ' + issue;
   }
   const parsed = schema.safeParse(g);
@@ -137,6 +178,8 @@ export function advance(
   prior: Checkpoint,
   id: string,
   exhausted = false,
+  http?: HttpOutcome,
+  credentialActive = false,
 ): Checkpoint {
   const current = ready(graph, prior.results).find((t) => t.node.id === id);
   if (!current) throw Error('Step is not ready');
@@ -166,7 +209,8 @@ export function advance(
     budget -= JSON.stringify(input).length;
     if (budget < 0) throw Error('Combined preview size exceeded');
     const result: Result = { ...base, input, output: input, state: 'Succeeded' };
-    if (data.step === 'Condition') {
+    const handler = resolveHandler(data.step, data.handlerVersion);
+    if (handler.kind === 'condition') {
       const condition = lookup(input, data.path ?? 'approved');
       let match: boolean;
       switch (data.operator) {
@@ -188,8 +232,54 @@ export function advance(
       }
       result.branch = String(match);
       result.note = 'Selected ' + result.branch + ' branch';
-    } else if (data.step === 'Map') result.output = lookup(input, data.path ?? 'message');
-    else if (data.step !== 'Manual') {
+    } else if (handler.kind === 'map') {
+      const issue = mappingIssue(graph, id);
+      if (issue) throw Error(issue);
+      const resolve = (path: string, sourceId?: string) => {
+        let value = input;
+        if (sourceId !== undefined) {
+          const source = prior.results.find((r) => r.id === sourceId);
+          if (source?.state !== 'Succeeded')
+            throw Error(
+              'Source ' + (source?.label ?? sourceId) + ' is ' + (source?.state ?? 'unavailable'),
+            );
+          value = source.output;
+        }
+        const output = path === '' ? value : lookup(value, path);
+        if (data.fields || sourceId !== undefined) {
+          budget -= JSON.stringify(output).length;
+          if (budget < 0) throw Error('Combined preview size exceeded');
+        }
+        return output;
+      };
+      result.output = data.fields
+        ? Object.fromEntries(data.fields.map((f) => [f.key, resolve(f.path, f.sourceId)]))
+        : resolve(data.path ?? 'message', data.sourceId);
+      depth(result.output);
+    } else if (handler.kind === 'telegram') {
+      const settings = data.telegram ?? defaultTelegram;
+      if (settings.credentialId && !credentialActive)
+        throw Error('Telegram credential unavailable or revoked');
+      const text =
+        settings.source === 'text' || (settings.source === 'auto' && typeof input === 'string')
+          ? input
+          : lookup(input, 'message');
+      if (typeof text !== 'string' || !text.trim()) throw Error('Telegram requires non-empty text');
+      if (text.length > 4096) throw Error('Telegram simulation accepts up to 4096 characters');
+      result.output = { simulated: true, delivered: false, chat: settings.chat, text };
+      budget -= JSON.stringify(result.output).length;
+      if (budget < 0) throw Error('Combined preview size exceeded');
+      result.simulated = true;
+      result.note = 'Telegram simulation only. No message sent.';
+    } else if (handler.kind === 'http' && data.http && data.http.mode !== 'preview') {
+      if (!http) throw Error('HTTP action requires a worker');
+      if (!http.ok) throw Error(http.error);
+      depth(http.body);
+      budget -= JSON.stringify(http.body).length;
+      if (budget < 0) throw Error('Combined preview size exceeded');
+      result.output = { status: http.status, body: http.body };
+      result.note = 'HTTP ' + http.status;
+    } else if (data.step !== 'Manual') {
       result.simulated = true;
       result.note = 'Simulated ' + data.step + ' - Input passed through unchanged';
     }

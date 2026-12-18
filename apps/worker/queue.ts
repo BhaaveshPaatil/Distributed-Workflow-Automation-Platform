@@ -1,3 +1,6 @@
+import { executeIntegration } from '@workflow/nodes';
+import { ready } from '@workflow/engine';
+import { authorized } from '@workflow/database';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Queue, Worker } from 'bullmq';
 import { registered, claim, complete, due, published, type Delivery } from '@workflow/database';
@@ -55,7 +58,19 @@ export function consumer(name: string, workspace: string, worker: string) {
       const job = await claim(data.scope ?? workspace, data, worker);
       if (!job) return 'obsolete';
       if (job.scenario === 'slow' && !job.state.results.length) await delay(6000);
-      return (await complete(job)) ? 'committed' : 'expired';
+      const current = ready(job.graph, job.state.results).find((x) => x.node.id === job.node);
+      let outcome;
+      if (current?.state === 'Queued' && job.token <= 3) {
+        const parents = current.parents;
+        const input = parents.length === 1 ? parents[0]!.output : parents.map((p) => p.output);
+        outcome = await executeIntegration(
+          current.node.data,
+          input,
+          () => authorized(job),
+          job.workspace !== 'local-preview',
+        );
+      }
+      return (await complete(job, outcome)) ? 'committed' : 'expired';
     },
     {
       name: worker,

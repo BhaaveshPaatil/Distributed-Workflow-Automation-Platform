@@ -1,4 +1,5 @@
 import {
+  Send,
   Webhook,
   Clock3,
   Globe,
@@ -9,6 +10,7 @@ import {
   Database,
 } from 'lucide-react';
 export const icons = {
+  Telegram: <Send color="#148bc6" />,
   Webhook: <Webhook color="#df3666" />,
   Sheets: (
     <svg viewBox="0 0 32 32">

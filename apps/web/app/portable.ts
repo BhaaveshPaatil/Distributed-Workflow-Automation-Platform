@@ -2,7 +2,12 @@ import { schema, type Graph } from '@workflow/contracts';
 import { check } from './graph';
 export function template(input: unknown): Graph {
   const parsed = schema.safeParse(input);
-  if (!parsed.success) throw Error('Choose a valid Relay graph in JSON format.');
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    throw Error(
+      issue?.code === 'custom' ? issue.message : 'Choose a valid Relay graph in JSON format.',
+    );
+  }
   const graph = parsed.data;
   const issue = check(graph);
   if (issue) throw Error(issue);
@@ -12,12 +17,18 @@ export function template(input: unknown): Graph {
     nodes: graph.nodes.map(({ id, position, data }) => {
       if (Math.abs(position.x) > 100000 || Math.abs(position.y) > 100000)
         throw Error('Move the steps closer to the canvas origin.');
-      if (['Manual', 'Schedule', 'Webhook'].includes(data.step) !== data.trigger)
+
+      if (data.trigger && !['Manual', 'Schedule', 'Webhook'].includes(data.step))
         throw Error('Invalid trigger type.');
       return {
         id: ids.get(id)!,
         position: { x: Math.round(position.x), y: Math.round(position.y) },
-        data: { step: data.step, label: data.step, trigger: data.trigger },
+        data: {
+          handlerVersion: data.handlerVersion ?? 1,
+          step: data.step,
+          label: data.step,
+          trigger: data.trigger,
+        },
       };
     }),
     edges: graph.edges.map(({ source, target, sourceHandle }, i) => ({

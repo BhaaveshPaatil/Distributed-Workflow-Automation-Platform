@@ -1,0 +1,9 @@
+{
+  "name": "@workflow/nodes",
+  "private": true,
+  "type": "module",
+  "exports": "./index.ts",
+  "dependencies": {
+    "@workflow/contracts": "workspace:*"
+  }
+}

@@ -14,6 +14,7 @@ import {
   save,
   progress,
   monitor,
+  history,
   review,
   schedule,
   disable,
@@ -100,6 +101,27 @@ test.runIf(process.env.RELAY_DB_TEST === '1')(
     expect(empty.days).toHaveLength(30);
     expect(empty.days.every((d) => d.total === 0)).toBe(true);
     expect(empty.recent).toEqual([]);
+    const failedOnly = await monitor(ws, 'All', 0, {
+      query: 'conTRols',
+      workflow: 'demo',
+      status: 'Failed',
+    });
+    expect(failedOnly.rows).toHaveLength(1);
+    const row = failedOnly.rows[0]!;
+    expect(row.duration).toBeGreaterThanOrEqual(0);
+    expect(row.steps[0]?.log.map((a) => a.state)).toEqual(['Transient', 'Transient', 'Failed']);
+    expect((await monitor(ws, 'All', 0, { query: row.id })).rows).toHaveLength(1);
+    expect((await monitor(randomUUID(), 'All', 0, { query: row.id })).rows).toEqual([]);
+    expect((await monitor(ws, 'All', 0, { workflow: 'other' })).rows).toEqual([]);
+    expect((await monitor(ws, 'All', 0, { query: '%' })).rows).toEqual([]);
+    expect((await monitor(ws, 'All', 0, { until: '2000-01-01T00:00:00Z' })).rows).toEqual([]);
+    expect((await monitor(ws, 'All', 0, { from: '2099-01-01T00:00:00Z' })).rows).toEqual([]);
+    expect(
+      (await monitor(ws, 'All', 0, { status: 'TimedOut' })).rows[0]?.duration,
+    ).toBeGreaterThanOrEqual(1000);
+    expect((await history(ws, 'demo', 0)).find((r) => r.id === row.id)?.duration).toBe(
+      row.duration,
+    );
     const failed = await monitor(ws, 'Dead letters', 0);
     expect(failed.unreviewed).toBe(2);
     expect(failed.rows.length).toBe(2);
@@ -164,4 +186,10 @@ test.runIf(process.env.RELAY_DB_TEST === '1')(
 
 afterAll(async () => {
   if (process.env.RELAY_DB_TEST === '1') await pool().end();
+});
+
+test('monthly schedules skip short months and weekly Sunday starts at midnight', () => {
+  const date = new Date('2026-01-31T10:00:00Z');
+  expect(nextInstant('0 9 31 * *', 'UTC', date).toISOString()).toBe('2026-03-31T09:00:00.000Z');
+  expect(nextInstant('0 0 * * 0', 'UTC', date).toISOString()).toBe('2026-02-01T00:00:00.000Z');
 });

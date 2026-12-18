@@ -103,3 +103,135 @@ Next improve dashboard run summaries and mobile layouts. External actions remain
 Uncommitted changes in apps/web/app (dashboard, page, editor, monitor), apps/api/workspace.ts, packages/contracts and packages/database (summary queries and controls tests), API, execution and roadmap docs. No migration. Frozen offline install, pnpm check with RELAY_DB_TEST=1 and RELAY_QUEUE_TEST=1 (21 tests, eight files) and pnpm build passed. Both 7 and 30 day API results matched one success and one intentional failure in a separate synthetic workspace retained locally. Tests also verified cancellation, timeouts, publication, schedules and empty workspace isolation.
 
 Browser checks covered demo chart selection, private empty state, date range switching and a 375px viewport for navigation, templates and the editor. Physical phones remain untested. Workflows remains the default. Next add execution search and workflow filtering. External integrations remain simulated.
+
+## 15 December 2026 | P5 task 15 | Execution search and debugging done locally
+
+Uncommitted on 0033ae4. Changed apps/api/workspace.ts, web monitor, history and run-details, contracts, database queries and controls tests, API, security, execution model, roadmap and ADR notes. No migration. Started Docker Desktop, existing PostgreSQL and Valkey containers, API, two workers and web. Used cached pnpm 11.9.0. Frozen offline install passed. Fixed initial strict typing errors for optional filters and nullable worker IDs. pnpm format, pnpm check with RELAY_DB_TEST=1 and RELAY_QUEUE_TEST=1 (21 tests in eight files) and pnpm build passed.
+
+Live synthetic Manual to Map run failed as intended on missing message after 745 ms. Combined name, workflow, status and date filters located the run. Invalid ranges returned 400. Browser verified search, clearing filters and attempt details on existing demo runs. Test account and synthetic run remain local. No blocker. Next implement a signed local webhook with payload limits and replay tests.
+
+## 15 December 2026 | P6 task 16 | Signed local webhooks done
+
+Uncommitted on 0033ae4. Changed apps/api, apps/web/app (Versions, editor, help and OpenAPI), packages/contracts, packages/database (migration 0009, Prisma schema, webhook test and delivery logic), infrastructure/send-webhook.ps1 and docs. Used pnpm 11.9.0. Frozen offline install, Prisma validate and migrate, pnpm format, pnpm check with RELAY_DB_TEST=1 and RELAY_QUEUE_TEST=1 (22 tests in nine files), pnpm build and git diff --check passed.
+
+Live PowerShell checks in synthetic accounts created one successful two-step run per event, reused its ID for a duplicate, rejected a bad signature with 401 and disabled test endpoints. Corrected the simulated trigger annotation and verified the updated workers. Accounts and runs remain local. Browser key copying and load limits have not been tested. See [sender walkthrough](WEBHOOKS.md). No external account required. Next implement bounded HTTP action settings and destination checks with mock tests.
+
+## 15 December 2026 | P6 task 17 | Local HTTP actions verified
+
+Uncommitted on 0033ae4. Changed apps/web/app editor, HTTP fields, graph, template, runner, versions and run details, apps/worker, packages/{contracts,database,engine,nodes}, pnpm-lock.yaml and HTTP, API, execution, security, roadmap and ADR documentation.
+
+Node 24 and pnpm 11.9.0. Frozen install, pnpm format, pnpm check with RELAY_DB_TEST=1 and RELAY_QUEUE_TEST=1 (25 tests across 10 files) and pnpm build passed. Browser validation confirmed the connected template and HTTP controls. Six local API and worker runs under a separate test account reproduced the [walkthrough](HTTP.md). GET and POST returned 200 and mapped 75. A 503, redirect, oversized response and timeout each blocked Map.
+
+External HTTPS remains unverified with no destinations configured. Next implement F14 handler registration and reject unsupported versions in contract tests.
+
+## 16 December 2026 | P6 task 18 | F14 built-in registry verified
+
+Uncommitted on 0033ae4. Updated packages/contracts, packages/engine, packages/nodes and registry.test.ts, apps/worker/queue.ts, web portable.ts and graph.test.ts, API, execution, security, roadmap and ADR-015 notes.
+
+Node 24.13.0 and pnpm 11.9.0. Ran pnpm install --frozen-lockfile --offline and pnpm format. Initial sandbox tests timed out connecting to PostgreSQL and Valkey. With local Docker access and RELAY_DB_TEST=1 and RELAY_QUEUE_TEST=1, pnpm check passed all 30 tests in 11 files, including v1 defaults, invalid settings, unknown versions, legacy simulated triggers and HTTP fixture dispatch. pnpm build passed.
+
+No blocker for local mapping. External providers remain simulated and live HTTPS remains unverified. Next add named upstream output selection to Map and test missing, skipped and inaccessible fields.
+
+## 16 December 2026 | P6 task 19 | Advanced mapping verified locally
+
+Uncommitted on 0033ae4. Changed packages/contracts and engine, apps/web/app editor, styles, runner, map-fields, graph, page and mapping.test.ts. Updated API, execution model, security, roadmap and ADR-006 notes.
+
+Node 24.13.0 and pnpm 11.9.0. Ran pnpm install --frozen-lockfile --offline, pnpm format, pnpm check with RELAY_DB_TEST=1 and RELAY_QUEUE_TEST=1 (35 tests across 12 files) and pnpm build successfully. Tests covered JSON round trips, typed outputs, inaccessible sources, skipped paths, missing fields and unsafe keys. Browser validation passed for Templates > Order summary. The picker showed Manual message and Fetch sample order body.order.total. Verified combined output in engine tests with a fixture response. No user draft saved.
+
+No local blocker. Next add a sample output preview inside Map settings.
+
+## 16 December 2026 | P6 task 20 | Live Map preview verified
+
+Uncommitted on 0033ae4. Updated apps/web/app preview.ts, map-fields.tsx, editor.tsx, editor.css and mapping.test.ts, shared fixture in packages/contracts and packages/nodes, execution model, security, roadmap and ADR notes.
+
+pnpm 11.9.0 install --frozen-lockfile --offline, pnpm format, pnpm check with RELAY_DB_TEST=1 and RELAY_QUEUE_TEST=1 (38 tests across 12 files) and pnpm build passed. Browser verified Templates > Order summary > Map > Sample input. Editing the message updated output with total 75. Invalid JSON displayed an error and reset restored the original. No draft saved or run created by the preview.
+
+Local samples only. No blocker. Next preview the selected Condition branch using the same engine.
+
+## 16 December 2026 | P6 task 21 | Condition preview verified
+
+Uncommitted on 0033ae4. Updated apps/web/app editor.tsx, editor.css, preview.ts, step-preview.tsx, map-fields.tsx and mapping.test.ts plus roadmap, execution model, security and ADR notes.
+
+pnpm install --frozen-lockfile --offline, pnpm format, pnpm check with RELAY_DB_TEST=1 and RELAY_QUEUE_TEST=1 (40 tests across 12 files) and pnpm build passed. In Templates > Order routing > Order over 50 the browser showed Priority for 75 and Standard for 50. Empty JSON object cleared the selected edge and reported missing order.total. Automated tests also covered fan-out. No draft saved or workflow launched.
+
+No local blocker. Next show completed test outcomes on the canvas and clear stale results after edits.
+
+## 16 December 2026 | P6 task 22 | Completed test badges verified
+
+Uncommitted on 0033ae4. Changed apps/web/app editor.tsx, editor.css, runner.tsx, test-trace.ts and test-trace.test.ts plus execution, security, roadmap and ADR notes.
+
+pnpm install --frozen-lockfile --offline and pnpm format completed. First check caught an exact optional property mismatch when clearing the overlay. Fixed the type and reran pnpm check with RELAY_DB_TEST=1 and RELAY_QUEUE_TEST=1 (43 tests in 13 files passed). pnpm build passed.
+
+Saved Order routing in the shared local demo and left two worker runs in history. Default input showed three successes and one skip via View on canvas. Empty object failed Order over 50 with missing order.total and blocked both successors. Selecting the node showed the failure note. An unsaved label edit cleared badges.
+
+No blocker. Badges are local to the editor and appear after a complete test. Next add navigation to the first failed node.
+
+## 16 December 2026 | P6 task 23 | Failure navigation verified
+
+Uncommitted on 0033ae4. Changed apps/web/app editor.tsx, editor.css, runner.tsx, run-details.tsx, test-trace.ts and test-trace.test.ts plus roadmap, security, execution model and ADR notes.
+
+pnpm install --frozen-lockfile --offline, pnpm format, pnpm check with RELAY_DB_TEST=1 and RELAY_QUEUE_TEST=1 (45 tests across 13 files) and pnpm build passed. Browser tested the saved shared demo Order routing draft with an empty object. Both test dialog and blocked Standard step focused Order over 50 and explained missing order.total. Restoring a message and numeric order total of 75 passed and hid failure navigation. Two additional local runs remain in history. No draft edits.
+
+Navigation selects the first reported failure across all branches. Next add navigation between failures and resolve branch-specific blockers.
+
+## 16 December 2026 | P6 task 24 | Multi-error navigation verified
+
+Uncommitted on 0033ae4. Changed apps/web/app editor.tsx, editor.css, graph.ts, page.tsx, test-trace.ts and test-trace.test.ts plus roadmap, execution, security and ADR notes.
+
+pnpm install --frozen-lockfile --offline, pnpm format, pnpm check with RELAY_DB_TEST=1 and RELAY_QUEUE_TEST=1 (47 tests in 13 files) and pnpm build passed. In the shared demo, saved Parallel order checks and ran it with {}. Verified Previous and Next, one cause for Message output and two for Combine results. Followed Read total from the join. Retesting with message and order.total of 75 passed all six steps. The draft and two runs remain local.
+
+No local blocker. Current editor tests only. The owner deferred historical execution debugging. Remind them before closing P6 to revisit failure inspection against the original workflow version. Suggested next feature pending selection is a visual schedule builder.
+
+## 16 December 2026 | P6 tasks 25 to 27 | Local verification complete
+
+Uncommitted on 0033ae4. Node 24.13.0 and pnpm 11.9.0. Ran pnpm install --frozen-lockfile --offline, pnpm format, pnpm check with RELAY_DB_TEST=1 and RELAY_QUEUE_TEST=1, and pnpm build. Initial lint flagged missing explicit Node imports in vault-init.mjs. Fixed and reran successfully. Final result 52 tests in 16 files with lint, types, formatting and build passing.
+
+- 25. Updated web monitor, schedule fields, styles, schedule tests, contracts, API workspace commands and database controls tests. Browser verified daily India time, weekly Mondays and monthly day 31 skipping February. No new schedule enabled.
+- 26. Updated root db:up, infrastructure/vault-init.mjs, database Prisma schema and migration 0010_credentials, vault module and tests, database exports, contracts, workspace API and web credentials, account styles and page. Prisma validate and migrate deploy passed. Initialized the ignored local key. Verified synthetic create, replace and revoke in browser and signed out. Synthetic local accounts and revoked test rows remain. Integration tests verified ciphertext authentication, owner isolation, conflicting replacements and revocation.
+- 27. Updated web editor, styles, autosave helper and tests. Browser verified opt-in autosave, reloading a temporary demo rename and restoring Parallel order checks to its original name. API, security, execution model, roadmap and ADR notes updated.
+
+Next implement mocked Telegram delivery with scoped references and explicit handling for ambiguous writes before enabling any live provider. No real key required for mock tests. Historical execution debugging remains deferred.
+
+## 17 December 2026 | P6 task 28 | Telegram simulation verified locally
+
+Uncommitted on 0033ae4. Updated packages/contracts, engine, database and nodes tests, apps/api/workspace.ts, apps/web/app editor, template, preview, results and tests, plus API, execution, security, roadmap and ADR notes.
+
+Ran pnpm install --frozen-lockfile --offline, pnpm format, pnpm check with RELAY_DB_TEST=1 and RELAY_QUEUE_TEST=1 (55 tests passed across 17 files including credential isolation and revocation), and pnpm build. Saved Telegram message demo in Shared demo and ran all three steps successfully in the browser. Preview and worker returned Hello from Relay with delivered=false. No provider call.
+
+Live delivery remains disabled. Next add credential usage tracking, Telegram-specific credential checks and durable handling of uncertain sends before connecting a real bot.
+
+## 17 December 2026 | Telegram credential scope and send guard
+
+P6 task 29 verified locally, uncommitted on 0033ae4. Updated packages/contracts, packages/database (migration 0011_telegram, vault, guard and vault tests), apps/api/workspace.ts, web credentials and Telegram picker, API, security, execution, roadmap and ADR notes. Node 24.13 and pnpm 11.9.0. Frozen offline install and pnpm format passed. Sandbox Prisma engine failed, then pnpm --filter @workflow/database migrate succeeded outside sandbox. RELAY_DB_TEST=1 RELAY_QUEUE_TEST=1 pnpm check passed 55 tests across 17 files including competing sends and lost acknowledgements. Reloaded API and workers. UI not manually tested. Next surface uncertain sends in run review and implement audited resolution. Live transport disabled.
+
+## 17 December 2026 | P6 task 30 | Local Telegram recovery drill verified
+
+Uncommitted on 0033ae4. Updated packages/contracts, packages/database (0012_telegram_review, index and vault tests), apps/api/workspace.ts, apps/web/app editor, runner, run-details, history and monitor, plus API, execution, security, roadmap and ADR notes. Ran pnpm install --offline --frozen-lockfile, pnpm --filter @workflow/database migrate, pnpm format and pnpm check with RELAY_DB_TEST=1 and RELAY_QUEUE_TEST=1. All 55 tests across 17 files passed including concurrent review, revoked key and workspace denial. Reloaded API and worker pair. Old child processes exited with their parent before individual stop requests. Browser interaction unverified. Next test the signed-in interface and develop the isolated Telegram adapter with mock responses. Live sends remain disabled.
+
+## 17 December 2026 | One-time Telegram delivery
+
+P6 tasks 31 and 32, adapter and one-time approval path, implemented locally on 0033ae4, uncommitted. Changed packages/nodes and tests, contracts, database index, vault and tests, migration 0013_telegram_manual, apps/api/workspace, worker index, web runner, credentials, Telegram fields and send, history and monitor, and related docs. Frozen offline pnpm install, pnpm format, pnpm --filter @workflow/database migrate and RELAY_DB_TEST=1 RELAY_QUEUE_TEST=1 pnpm check passed (57 tests in 18 files). Reloaded API and two workers. Provider responses mocked. Signed-in browser path and real send unverified. Use isolated test services for the synthetic dispatch race to avoid competition from running workers. Next verify with a private bot and owner-approved chat. No real token or delivery used.
+
+## 17 December 2026 | P6 task 33 | Telegram paste validation
+
+Uncommitted on 0033ae4. Updated apps/web/app/credentials.tsx, packages/contracts/index.ts and credentials.test.ts, packages/nodes/index.ts and security notes. Frozen offline install, format and pnpm check ran. Type checks, lint and formatting passed. Initial test checked internal Zod metadata instead of the displayed error. Corrected the assertion and reran both credential tests and vitest run --no-isolate (50 passed, 9 integration tests skipped). API restarted. Next verify private token save locally. No real key inspected.
+
+## 17 December 2026 | P6 task 34 | Private Telegram chat discovery
+
+Uncommitted on 0033ae4. Updated apps/api workspace and manifest, pnpm-lock.yaml, packages/contracts, database and nodes, Telegram tests, apps/web/app/telegram-send.tsx and related docs. Sandbox denied pnpm symlink creation. Offline workspace link and frozen install succeeded outside sandbox. pnpm format and pnpm check passed (51 tests passed, 9 integration tests skipped). Reloaded API. Only mock provider responses tested. Next verify Find my chat from a private normal test using the owner bot. No message sent.
+
+## 17 December 2026 | P6 task 35 | Telegram review visibility fixed
+
+Uncommitted on 0033ae4. Scoped editor panel positioning in apps/web/app/editor.css and moved review above collapsed steps in runner.tsx and runner.css. Frozen offline install, pnpm format and pnpm check passed (51 passed, 9 integration tests skipped). Browser verified the review button below Test passed with all three steps collapsed. No external request or message. Next verify owner chat lookup within a fresh test window.
+
+## 17 December 2026 | P6 task 36 | Private chat ID validation
+
+Uncommitted on 0033ae4. Updated apps/web/app/telegram-send.tsx and packages/contracts/credentials.test.ts. No manual send recorded for the selected credential. Reused recipient schema in UI and explained invalid usernames. Offline frozen install, pnpm format and pnpm check passed with 52 tests and 9 integration skips. No external send or live verification. Next use Find my chat after messaging the bot with a fresh code.
+
+## 17 December 2026 | P6 task 37 | Credential clarity and draft repair
+
+Uncommitted on 0033ae4. Changed apps/web/app credentials, account.css, editor, telegram-fields and run-details. Frozen offline install, pnpm format and pnpm check passed with 52 tests and 9 integration skips. Browser showed removed credential, selected the only active Telegram credential and verified the new save action persisted the draft. All three simulated steps passed and the send review appeared. No live lookup or send. Next owner verifies the selected bot in review.
+
+## 17 December 2026 | P6 task 38 | Automatic Telegram schedules
+
+Uncommitted on 0033ae4. Updated packages/contracts, packages/database migration 0014_telegram_schedule, index and vault tests, apps/api/workspace, web telegram-send, schedule-fields, monitor and runner.css, execution, API, security, roadmap and ADR notes. Offline frozen install, database migrate, pnpm format and pnpm check with RELAY_DB_TEST=1 and RELAY_QUEUE_TEST=1 passed all 61 tests across 19 files. Initial fixture bypassed handler version normalization and was correctly rejected. Fixed fixture, verified scheduler concurrency, exactly one mock callback for an occurrence, and stop before claim. API and worker pair reloaded. Owner reported earlier one-time delivery. No live schedule enabled or automatic message sent. Next verify the owner's chosen schedule and inspect the receipt.

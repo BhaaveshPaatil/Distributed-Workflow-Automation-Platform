@@ -139,3 +139,123 @@
     grid-template-columns: 1fr;
   }
 }
+
+.runFilters {
+  display: grid;
+  grid-template-columns: 1.7fr 1.2fr 1fr 1fr 1fr auto;
+  gap: 10px;
+  align-items: end;
+  margin-top: 22px;
+}
+.runFilters label {
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #58596f;
+}
+.monitor .runFilters input,
+.monitor .runFilters select {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  border-radius: 9px;
+  height: 40px;
+  padding: 0 9px;
+  background: white;
+  border: 1px solid var(--line);
+  color: #303142;
+  font-size: 13px;
+  font-weight: 400;
+  margin: 6px 0 0;
+}
+.runFilters button {
+  justify-content: center;
+  color: var(--v);
+  font-size: 13px;
+  height: 40px;
+}
+.monitor .duration {
+  font-variant-numeric: tabular-nums;
+  color: #53566e;
+  font-size: 13px;
+}
+.monitor .stepRecord {
+  padding: 0 0 12px;
+}
+.monitor .stepRecord p {
+  margin: 0 0 8px;
+}
+.monitor .stepLine {
+  padding: 12px 0 6px;
+}
+.monitor .attempt {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  gap: 10px;
+}
+.monitor .attempt strong {
+  margin-left: auto;
+}
+.monitor .attempt .bad {
+  color: #a33653;
+}
+.monitor .attempt .good {
+  color: #107657;
+}
+@media (max-width: 1290px) {
+  .runFilters {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 750px) {
+  .runFilters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .runFilters label:first-child {
+    grid-column: 1/-1;
+  }
+  .monitor .runFilters button {
+    grid-column: 1/-1;
+    height: 30px;
+    background: #f5f2ff;
+  }
+  .monitor summary {
+    gap: 8px;
+    padding: 12px;
+  }
+  .monitor summary strong {
+    flex: 1;
+    min-width: 60px;
+  }
+  .monitor .attempt {
+    display: grid;
+    grid-template-columns: 1fr auto;
+  }
+  .monitor .runInfo {
+    padding-inline: 12px;
+  }
+}
+
+.monitor .upcoming {
+  display: grid;
+  gap: 6px;
+  border-radius: 12px;
+  padding: 14px;
+  background: #f4f2ff;
+  color: #412e83;
+  font-size: 13px;
+}
+.monitor .upcoming time {
+  color: #474365;
+  font-variant-numeric: tabular-nums;
+}
+.monitor dialog {
+  max-height: 90dvh;
+  overflow: auto;
+}
+.monitor dialog select {
+  max-width: 100%;
+  width: 100%;
+  margin: 6px 0 12px;
+}

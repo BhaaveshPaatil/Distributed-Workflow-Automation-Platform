@@ -49,7 +49,60 @@ async function account(input: unknown, old: string) {
     },
   );
 }
+import { receiveHook } from '@workflow/database';
+let windowStart = Date.now(),
+  received = 0;
 class RelayController {
+  async webhook(req: IncomingMessage, res: ServerResponse) {
+    res.setHeader('Content-Type', 'application/json');
+    res.setHeader('Cache-Control', 'no-store');
+    const reject = (status: number) => {
+      res.statusCode = status;
+      res.end(JSON.stringify({ error: 'Webhook request rejected' }));
+    };
+    const headers = req.headers;
+    const endpoint = req.url?.match(
+      /^\/api\/webhooks\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/,
+    )?.[1];
+    if (!endpoint || headers.host !== '127.0.0.1:3100' || headers.origin) return reject(403);
+    if (Date.now() - windowStart >= 60000) {
+      received = 0;
+      windowStart = Date.now();
+    }
+    if (++received > 240) return reject(429);
+    if (
+      headers['content-type']?.split(';')[0]?.trim().toLowerCase() !== 'application/json' ||
+      headers['content-encoding']
+    )
+      return reject(415);
+    if (Number(headers['content-length'] ?? 0) > 16000) return reject(413);
+    const chunks: Buffer[] = [];
+    let size = 0;
+    try {
+      for await (const chunk of req) {
+        size += chunk.length;
+        if (size > 16000) return reject(413);
+        chunks.push(chunk);
+      }
+    } catch {
+      return reject(400);
+    }
+    try {
+      const r = await receiveHook(
+        endpoint,
+        String(headers['x-relay-timestamp'] ?? ''),
+        String(headers['x-relay-event'] ?? ''),
+        String(headers['x-relay-signature'] ?? ''),
+        Buffer.concat(chunks),
+      );
+      if (!('run' in r)) return reject(r.status);
+      res.statusCode = r.status;
+      res.end(JSON.stringify({ requestId: r.run, duplicate: r.duplicate }));
+    } catch {
+      return reject(503);
+    }
+  }
+
   async dispatch(req: IncomingMessage, res: ServerResponse) {
     const headers = req.headers;
     res.setHeader('Cache-Control', 'no-store');
@@ -102,6 +155,9 @@ class RelayController {
 }
 // Apply Nest decorators directly so Node can run TypeScript without a transpiler.
 const proto = RelayController.prototype;
+Req()(proto, 'webhook', 0);
+Res()(proto, 'webhook', 1);
+Post('webhooks/:endpoint')(proto, 'webhook', Object.getOwnPropertyDescriptor(proto, 'webhook')!);
 Req()(proto, 'dispatch', 0);
 Res()(proto, 'dispatch', 1);
 Post(['account', 'workspace'])(

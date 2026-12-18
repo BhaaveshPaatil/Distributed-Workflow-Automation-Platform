@@ -1,3 +1,4 @@
+import TelegramSend from './telegram-send';
 import { useRef, useState } from 'react';
 import { Play, X, CheckCircle2, AlertCircle, MinusCircle } from 'lucide-react';
 import { request } from './client';
@@ -5,23 +6,45 @@ import History from './history';
 import { type Result } from '@workflow/engine';
 import type { Graph } from '@workflow/contracts';
 import './runner.css';
-export default function Runner({ graph, id, saved }: { graph: Graph; id: string; saved: boolean }) {
+import { paths } from './map-fields';
+export function sample(graph: Graph) {
+  return JSON.stringify(
+    {
+      message: 'Hello from Relay',
+      approved: true,
+      ...(graph.nodes.some((n) => n.data.path === 'order.total') ? { order: { total: 75 } } : {}),
+    },
+    null,
+    2,
+  );
+}
+export default function Runner({
+  quick,
+  privateWorkspace,
+  graph,
+  id,
+  saved,
+  raw,
+  input,
+  observe,
+  completed,
+  goToFailure,
+}: {
+  quick: boolean;
+  privateWorkspace: boolean;
+  graph: Graph;
+  id: string;
+  saved: boolean;
+  raw: string;
+  input: (s: string) => void;
+  goToFailure: (() => void) | undefined;
+  completed: (results?: Result[]) => void;
+  observe: (v: Map<string, string[]>) => void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [raw, input] = useState(
-      JSON.stringify(
-        {
-          message: 'Hello from Relay',
-          approved: true,
-          ...(graph.nodes.some((n) => n.data.path === 'order.total')
-            ? { order: { total: 75 } }
-            : {}),
-        },
-        null,
-        2,
-      ),
-    ),
-    [results, set] = useState<Result[]>([]),
+  const [results, set] = useState<Result[]>([]),
     [error, warn] = useState('');
+  const [testId, remember] = useState('');
   const failed = results.some((r) => r.state === 'Failed');
   const [busy, pending] = useState(false);
   const [phase, report] = useState('');
@@ -36,6 +59,8 @@ export default function Runner({ graph, id, saved }: { graph: Graph; id: string;
     }
   }
   async function start() {
+    completed();
+    remember('');
     pending(true);
     set([]);
     warn('');
@@ -53,10 +78,23 @@ export default function Runner({ graph, id, saved }: { graph: Graph; id: string;
         }>({ action: 'progress', requestId });
         if (status.error) throw Error(status.error);
         set(status.results);
+        observe(
+          new Map(
+            status.results
+              .filter((r) => r.state === 'Succeeded')
+              .map((r) => [r.id, paths(r.output)]),
+          ),
+        );
         if (status.done) {
+          if (status.state === 'Succeeded' && scenario === 'normal') remember(requestId);
           if (['Cancelled', 'TimedOut'].includes(status.state))
             throw Error(status.state === 'Cancelled' ? 'Test cancelled' : 'Run deadline exceeded');
           if (!status.results.length) throw Error('Test finished. Open Run history for outcomes.');
+          if (
+            ['Succeeded', 'Failed'].includes(status.state) &&
+            status.results.length === graph.nodes.length
+          )
+            completed(status.results);
           return;
         }
         report(
@@ -82,9 +120,9 @@ export default function Runner({ graph, id, saved }: { graph: Graph; id: string;
     <>
       <History id={id} />
       <button
-        className="primary runBtn"
-        aria-label="Run workflow"
-        title="Run workflow"
+        className={quick ? 'test-only' : 'primary runBtn'}
+        aria-label={quick ? 'Test only' : 'Run workflow'}
+        title={quick ? 'Simulate without sending' : 'Run workflow'}
         onClick={() => {
           if (!busy) {
             set([]);
@@ -94,7 +132,7 @@ export default function Runner({ graph, id, saved }: { graph: Graph; id: string;
         }}
       >
         <Play />
-        <span>Run workflow</span>
+        <span>{quick ? 'Test only' : 'Run workflow'}</span>
       </button>
       <dialog className="runner" aria-label="Test workflow" ref={dialog}>
         <div className="row">
@@ -104,8 +142,11 @@ export default function Runner({ graph, id, saved }: { graph: Graph; id: string;
           </button>
         </div>
         <p>
-          External services are simulated. Recovery data is encrypted while pending and for five
-          minutes after completion. Use sample data.
+          {graph.nodes.some((n) => n.data.http?.mode === 'public')
+            ? 'This run can send real HTTPS requests to approved services.'
+            : 'This test stays local.'}{' '}
+          Recovery data is encrypted while pending and for five minutes after completion. Use sample
+          data.
         </p>
         <label>
           Trigger input · JSON
@@ -114,6 +155,7 @@ export default function Runner({ graph, id, saved }: { graph: Graph; id: string;
             spellCheck={false}
             value={raw}
             onChange={(e) => {
+              completed();
               input(e.target.value);
               set([]);
               warn('');
@@ -123,8 +165,20 @@ export default function Runner({ graph, id, saved }: { graph: Graph; id: string;
         <div className="runChoices">
           <label>
             Test scenario
-            <select disabled={busy} value={scenario} onChange={(e) => choose(e.target.value)}>
+            <select
+              disabled={busy}
+              value={scenario}
+              onChange={(e) => {
+                completed();
+                choose(e.target.value);
+                set([]);
+                warn('');
+              }}
+            >
               <option value="normal">Normal</option>
+              {privateWorkspace && graph.nodes.some((n) => n.data.step === 'Telegram') && (
+                <option value="telegramLost">Telegram reply lost (simulation)</option>
+              )}
               <option value="slow">Wait 6 seconds</option>
               <option value="recover">Fail once, then recover</option>
               <option value="exhaust">Exhaust retries</option>
@@ -135,7 +189,12 @@ export default function Runner({ graph, id, saved }: { graph: Graph; id: string;
             <select
               disabled={busy}
               value={timeout}
-              onChange={(e) => deadline(Number(e.target.value))}
+              onChange={(e) => {
+                completed();
+                deadline(Number(e.target.value));
+                set([]);
+                warn('');
+              }}
             >
               {[2, 10, 30, 60, 300].map((t) => (
                 <option key={t} value={t}>
@@ -161,12 +220,65 @@ export default function Runner({ graph, id, saved }: { graph: Graph; id: string;
             {error}
           </p>
         )}
+        {!busy && results.length > 0 && (
+          <div className="test-links">
+            {failed && goToFailure && (
+              <button
+                type="button"
+                className="failure-link"
+                onClick={() => {
+                  dialog.current?.close();
+                  goToFailure();
+                }}
+              >
+                Go to failed step
+              </button>
+            )}
+            <button type="button" onClick={() => dialog.current?.close()}>
+              View on canvas
+            </button>
+          </div>
+        )}
         {!!results.length && (
           <div className="trace">
             <h3 role="status" className={failed ? 'bad' : 'good'}>
               {busy ? 'In progress' : failed ? 'Test failed' : 'Test passed'} · {results.length}{' '}
               steps
             </h3>
+            {!quick &&
+              !busy &&
+              results.map((r) => {
+                const step = graph.nodes.find((n) => n.id === r.id)?.data;
+                if (step?.step !== 'Telegram' || r.state !== 'Succeeded' || !r.simulated)
+                  return null;
+                const credential = step.telegram?.credentialId;
+                const text = (r.output as { text?: unknown })?.text;
+                const reason = !privateWorkspace
+                  ? 'Sign in to use a saved bot.'
+                  : !credential
+                    ? 'Select your saved bot under Bot credential, save the draft and run a new test.'
+                    : !testId
+                      ? 'Run a successful Normal test to review a real send.'
+                      : typeof text !== 'string'
+                        ? 'No message text available.'
+                        : '';
+                return (
+                  <div className="telegram-review" key={r.id}>
+                    <strong>{r.label} · Simulation only</strong>
+                    {reason || !credential || typeof text !== 'string' ? (
+                      <p>{reason}</p>
+                    ) : (
+                      <TelegramSend
+                        key={testId}
+                        run={testId}
+                        node={r.id}
+                        credential={credential}
+                        text={text}
+                      />
+                    )}
+                  </div>
+                );
+              })}
             {results.map((r, i) => (
               <details key={r.id} open={r.state === 'Failed'}>
                 <summary>

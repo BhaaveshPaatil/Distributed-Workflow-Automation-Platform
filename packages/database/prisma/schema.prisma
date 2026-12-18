@@ -11,6 +11,7 @@ model workflows {
  @@id([workspace,id])
 }
 model versions {
+ webhook webhooks?
  publication Int?
  revision Int?
  published DateTime? @db.Timestamptz(6)
@@ -26,6 +27,7 @@ model versions {
  @@id([workspace,id])
 }
 model runs {
+ webhookEvents webhook_events[]
  workspace String
  id String @db.Uuid
  version String @db.Uuid
@@ -138,6 +140,7 @@ model accounts {
  recovery recovery_tokens?
 }
 model workspaces {
+ credentials credentials[]
  name String @default("Personal workspace")
  memberships memberships[]
  id String @id
@@ -171,4 +174,39 @@ model memberships {
  user accounts @relation(fields:[member],references:[id],onDelete:NoAction,onUpdate:NoAction)
  @@id([workspace,member])
  @@index([member],map:"memberships_member")
+}
+
+model webhooks {
+ workspace String
+ version String @db.Uuid
+ endpoint String @unique @db.Uuid
+ enabled Boolean @default(true)
+ snapshot versions @relation(fields:[workspace,version],references:[workspace,id],onUpdate:NoAction,onDelete:NoAction)
+ deliveries webhook_events[]
+ @@id([workspace,version])
+}
+model webhook_events {
+ workspace String
+ version String @db.Uuid
+ event String
+ fingerprint String
+ run String @db.Uuid
+ received DateTime @default(now()) @db.Timestamptz(6)
+ hook webhooks @relation(fields:[workspace,version],references:[workspace,version],onUpdate:NoAction,onDelete:NoAction)
+ parent runs @relation(fields:[workspace,run],references:[workspace,id],onUpdate:NoAction,onDelete:NoAction)
+ @@id([workspace,version,event])
+ @@index([workspace,version,received],map:"webhook_rate")
+}
+
+model credentials {
+ workspace String
+ id String @db.Uuid
+ label String
+ revision Int @default(1)
+ key_version Int
+ sealed Bytes?
+ updated DateTime @default(now()) @db.Timestamptz(6)
+ revoked Boolean @default(false)
+ owner workspaces @relation(fields:[workspace], references:[id],onDelete:NoAction,onUpdate:NoAction)
+ @@id([workspace,id])
 }

@@ -1,7 +1,8 @@
 'use client';
 import { template, downloadTemplate } from './portable';
-import { linear, orderExample } from './graph';
+import { parallelExample, summaryExample, httpExample, linear, orderExample } from './graph';
 import { Download, Upload } from 'lucide-react';
+import Credentials from './credentials';
 import Preferences from './settings';
 import Account from './account';
 import { request, account, setScope } from './client';
@@ -168,6 +169,46 @@ export default function Home() {
           color: 1,
           time: 0,
         },
+        {
+          id: 'telegram-example',
+          name: 'Telegram message demo',
+          steps: ['Manual', 'Map', 'Telegram'],
+          graph: linear(['Manual', 'Map', 'Telegram']),
+          revision: 0,
+          star: false,
+          color: 3,
+          time: 0,
+        },
+        {
+          id: 'parallel-example',
+          name: 'Parallel order checks',
+          steps: ['Manual', 'Map', 'Map', 'Map', 'Map', 'Map'],
+          graph: parallelExample(),
+          revision: 0,
+          star: false,
+          color: 4,
+          time: 0,
+        },
+        {
+          id: 'summary-example',
+          name: 'Order summary',
+          steps: ['Manual', 'HTTP', 'Map'],
+          graph: summaryExample(),
+          revision: 0,
+          star: false,
+          color: 3,
+          time: 0,
+        },
+        {
+          id: 'http-example',
+          name: 'HTTP order lookup',
+          steps: ['Manual', 'HTTP', 'Map'],
+          graph: httpExample(),
+          revision: 0,
+          star: false,
+          color: 2,
+          time: 0,
+        },
         ...initial(),
       ]
     : items.filter((x) => !!x.trash === trash);
@@ -192,6 +233,7 @@ export default function Home() {
   if (draft)
     return (
       <Editor
+        privateWorkspace={!!email}
         draft={draft}
         save={save}
         close={() => {
@@ -248,6 +290,7 @@ export default function Home() {
             <CircleHelp />
             <span>Help & tips</span>
           </button>
+          {email && <Credentials key={scope} />}
           {email && <Preferences workspace={scope} email={email} rename={rename} />}
           {email !== undefined && <Account email={email} />}
         </div>
@@ -498,7 +541,8 @@ export default function Home() {
           </p>
           <p>
             Drag nodes onto the canvas. Connect an output dot to an input dot and save your draft.
-            No services are connected. Saved drafts and test history stay in local PostgreSQL.
+            Webhook triggers accept signed local requests when enabled. External actions are
+            simulated. Saved drafts and test history stay in local PostgreSQL.
           </p>
         </>
       </dialog>

@@ -1,3 +1,6 @@
+import { telegramAt, telegramTemplate } from '@workflow/contracts';
+import { withCredential } from './vault.ts';
+import type { ManualTelegram, TelegramStatus } from '@workflow/contracts';
 import { Pool, type PoolClient } from 'pg';
 import { randomUUID } from 'node:crypto';
 import { CronExpressionParser } from 'cron-parser';
@@ -47,6 +50,17 @@ export async function load(workspace: string, seed: Draft[]) {
     );
     return result.rows.map(({ draft, revision }) => ({ ...draft, revision }));
   });
+}
+export async function credentialAvailable(ws: string, id: string) {
+  if (ws === 'local-preview') return false;
+  return (
+    (
+      await pool().query(
+        "SELECT 1 FROM credentials WHERE workspace=$1 AND id=$2 AND provider='telegram' AND NOT revoked",
+        [ws, id],
+      )
+    ).rowCount === 1
+  );
 }
 export async function save(workspace: string, row: Draft) {
   const { revision, ...draft } = row;
@@ -101,11 +115,14 @@ export async function record(
     return requestId;
   });
 }
+const deliverySql = `(SELECT jsonb_build_object('decision',t.decision,'recorded',t.recorded,'canRetry',r.checkpoint IS NOT NULL AND r.finished>=now()-interval '5 minutes')
+FROM telegram_dispatch td LEFT JOIN telegram_review t USING(workspace,run,node)
+WHERE td.workspace=s.workspace AND td.run=s.run AND td.node=s.node AND td.status='uncertain' AND r.scenario='telegramLost' AND r.finished IS NOT NULL)`;
 export async function history(workspace: string, id: string, offset: number) {
   const result = await pool().query<HistoryItem>(
-    `SELECT r.id,r.created,r.state,r.version,v.publication,v.name,v.graph,
+    `SELECT r.id,r.created,r.reason,round(extract(epoch FROM (coalesce(r.finished,CASE WHEN r.state IN ('Created','Running') THEN now() END)-r.created))*1000)::bigint::float8 AS duration,r.state,r.version,v.publication,v.name,v.graph,
  (SELECT jsonb_agg(jsonb_build_object('node',s.node,'state',s.state,'branch',s.branch,'simulated',s.simulated,'attempts',s.token,
- 'log',COALESCE((SELECT jsonb_agg(jsonb_build_object('worker',a.worker,'number',a.token,'state',a.state,'started',a.started,'ended',a.ended) ORDER BY a.token)
+ 'manual',(SELECT m.status FROM telegram_manual m WHERE m.workspace=s.workspace AND m.run=s.run AND m.node=s.node),'delivery',${deliverySql},'log',COALESCE((SELECT jsonb_agg(jsonb_build_object('worker',a.worker,'number',a.token,'state',a.state,'started',a.started,'ended',a.ended) ORDER BY a.token)
  FROM step_attempts a WHERE a.workspace=s.workspace AND a.run=s.run AND a.node=s.node),'[]'::jsonb)) ORDER BY ordinal)
  FROM steps s WHERE s.workspace=r.workspace AND s.run=r.id) AS steps
  FROM runs r JOIN versions v ON v.workspace=r.workspace AND v.id=r.version
@@ -122,14 +139,14 @@ function key() {
   if (!value || !/^([a-f0-9]{64})$/.test(value)) throw Error('Missing checkpoint key');
   return Buffer.from(value, 'hex');
 }
-function seal(scope: string, state: Checkpoint) {
+function seal(scope: string, state: Checkpoint | string) {
   const nonce = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', key(), nonce);
   cipher.setAAD(Buffer.from(scope));
   const bytes = Buffer.concat([cipher.update(JSON.stringify(state), 'utf8'), cipher.final()]);
   return Buffer.concat([nonce, cipher.getAuthTag(), bytes]);
 }
-function open(scope: string, bytes: Buffer): Checkpoint {
+function open<T = Checkpoint>(scope: string, bytes: Buffer): T {
   const decipher = createDecipheriv('aes-256-gcm', key(), bytes.subarray(0, 12));
   decipher.setAAD(Buffer.from(scope));
   decipher.setAuthTag(bytes.subarray(12, 28));
@@ -147,11 +164,20 @@ export async function enqueue(
   timeout = 60,
   client?: PoolClient,
   publication?: string,
+  intent?: SendIntent,
 ) {
-  const state = prepare(graph, raw);
+  const state = { ...prepare(graph, raw), intent };
   const fingerprint = createHmac('sha256', key())
     .update(
-      JSON.stringify([id, graph, raw, scenario, timeout, ...(publication ? [publication] : [])]),
+      JSON.stringify([
+        id,
+        graph,
+        raw,
+        scenario,
+        timeout,
+        ...(intent ? [intent] : []),
+        ...(publication ? [publication] : []),
+      ]),
     )
     .digest('hex');
   const insert = async (db: PoolClient) => {
@@ -186,7 +212,7 @@ export async function enqueue(
         fingerprint,
         scenario,
         timeout,
-        client ? 'Schedule' : 'Manual',
+        intent ? 'Manual' : client ? (publication ? 'Webhook' : 'Schedule') : 'Manual',
       ],
     );
     await db.query(
@@ -213,6 +239,7 @@ async function dispatch(db: PoolClient, ws: string, id: string) {
   );
 }
 type Job = {
+  origin: string;
   scenario: Scenario;
   workspace: string;
   id: string;
@@ -230,7 +257,7 @@ export function claim(
     await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,1))', [workspace]);
     // Serialize one step per run. Separate runs can be claimed independently.
     const result = await db.query(
-      `SELECT r.id,r.scenario,r.checkpoint,v.graph,s.node,s.token,s.state
+      `SELECT r.id,r.origin,r.scenario,r.checkpoint,v.graph,s.node,s.token,s.state
  FROM runs r JOIN versions v ON v.workspace=r.workspace AND v.id=r.version
  JOIN steps s ON s.workspace=r.workspace AND s.run=r.id
  JOIN outbox o ON o.workspace=r.workspace AND o.run=r.id AND o.event='ready:'||s.node
@@ -273,20 +300,49 @@ export function claim(
       node,
       token: token + 1,
       graph,
+      origin: result.rows[0].origin,
       scenario: result.rows[0].scenario,
       state: open(workspace + id, checkpoint),
     };
   });
 }
-export async function complete(job: Job) {
+export async function authorized(job: Job) {
+  return (
+    (
+      await pool().query(
+        "SELECT 1 FROM steps s JOIN runs r ON r.workspace=s.workspace AND r.id=s.run WHERE s.workspace=$1 AND s.run=$2 AND s.node=$3 AND s.token=$4 AND s.state='Running' AND r.state='Running' AND s.lease_until>clock_timestamp() AND r.deadline>clock_timestamp()",
+        [job.workspace, job.id, job.node, job.token],
+      )
+    ).rowCount === 1
+  );
+}
+export async function complete(job: Job, http?: import('@workflow/contracts').HttpOutcome) {
   const { workspace: ws, id, node, token, graph } = job;
   const transient =
     graph.nodes.find((n) => n.id === node)?.data.trigger &&
     (job.scenario === 'exhaust' || (job.scenario === 'recover' && token === 1));
   if (transient && token < 3) return defer(job);
-  let next = advance(graph, job.state, node, token > 3 || !!transient);
+  const ref = graph.nodes.find((n) => n.id === node)?.data.telegram?.credentialId;
+  const active = ref ? await credentialAvailable(ws, ref) : false;
+  let next = advance(graph, job.state, node, token > 3 || !!transient, http, active);
   if (transient) next.results.at(-1)!.note = 'Transient failure exhausted three attempts';
+  const lost =
+    job.scenario === 'telegramLost' &&
+    graph.nodes.some((n) => n.id === node && n.data.step === 'Telegram') &&
+    next.results.at(-1)?.state === 'Succeeded';
+  if (lost) {
+    next = advance(graph, job.state, node, true);
+    next.results.at(-1)!.note = 'Telegram reply lost (simulation). Review delivery in Run history.';
+  }
   const executed = next.results.at(-1)!;
+  if (
+    job.origin === 'Webhook' &&
+    executed.state === 'Succeeded' &&
+    graph.nodes.some((n) => n.id === node && n.data.trigger && n.data.step === 'Webhook')
+  ) {
+    delete executed.simulated;
+    executed.note = 'Signed webhook received';
+  }
   // Resolve skipped and blocked paths without starting attempts on them.
   for (;;) {
     const inactive = ready(graph, next.results).find((n) => n.state !== 'Queued');
@@ -301,6 +357,11 @@ export async function complete(job: Job) {
       [ws, id, node, token],
     );
     if (!held.rowCount) return false;
+    if (lost)
+      await db.query(
+        'INSERT INTO telegram_dispatch(workspace,run,node,token) VALUES($1,$2,$3,$4)',
+        [ws, id, node, token],
+      );
     await db.query(
       'UPDATE step_attempts SET state=$5,ended=clock_timestamp() WHERE workspace=$1 AND run=$2 AND node=$3 AND token=$4',
       [ws, id, node, token, executed.state],
@@ -326,6 +387,45 @@ export async function complete(job: Job) {
       "UPDATE runs SET state=$3,checkpoint=$4,finished=CASE WHEN $3='Running' THEN NULL ELSE clock_timestamp() END WHERE workspace=$1 AND id=$2",
       [ws, id, status, seal(ws + id, next)],
     );
+    const direct = (job.state as Checkpoint & { intent?: SendIntent }).intent;
+    if (status === 'Succeeded' && direct) {
+      const { node: step, credential, revision, chat, text, actor } = direct;
+      const result = next.results.find((r) => r.id === step);
+      if (!result?.simulated || (result.output as { text?: string })?.text !== text)
+        throw Error('Output changed');
+      await db.query(
+        'INSERT INTO telegram_manual(workspace,run,node,credential,revision,actor,target) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING',
+        [
+          ws,
+          id,
+          step,
+          credential,
+          revision,
+          actor,
+          seal(targetScope(ws, id, step, credential, revision), chat),
+        ],
+      );
+    }
+    if (status === 'Succeeded' && job.origin === 'Schedule') {
+      const schedule = (
+        await db.query(
+          `SELECT s.*,o.instant FROM occurrences o JOIN schedules s USING(workspace,workflow,approval)
+WHERE o.workspace=$1 AND o.run=$2 AND s.enabled FOR SHARE OF s`,
+          runKey,
+        )
+      ).rows[0];
+      if (schedule) {
+        const { node: step, credential, revision, chat, text, actor } = readPolicy(ws, schedule);
+        const result = next.results.find((r) => r.id === step);
+        if (result?.simulated && (result.output as { text?: string })?.text === text) {
+          const target = seal(targetScope(ws, id, step, credential, revision), chat);
+          await db.query(
+            `INSERT INTO telegram_manual(workspace,run,node,credential,revision,actor,target,approval) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING`,
+            [ws, id, step, credential, revision, actor, target, schedule.approval],
+          );
+        }
+      }
+    }
     if (done && status === 'Failed') {
       const failed = next.results.find((r) => r.state === 'Failed');
       const reason = failed?.note ?? 'Step failed';
@@ -351,13 +451,14 @@ export async function complete(job: Job) {
 }
 export async function progress(ws: string, requestId: string) {
   const r = await pool().query(
-    `SELECT state,reason,checkpoint,finished,finished<now()-interval '5 minutes' AS expired FROM runs WHERE workspace=$1 AND id=$2`,
+    `SELECT (SELECT status FROM telegram_manual WHERE workspace=$1 AND run=$2 LIMIT 1) as receipt,state,reason,checkpoint,finished,finished<now()-interval '5 minutes' AS expired FROM runs WHERE workspace=$1 AND id=$2`,
     [ws, requestId],
   );
   if (!r.rowCount) return null;
   const { state, checkpoint, finished, expired } = r.rows[0];
   return {
     state,
+    receipt: r.rows[0].receipt,
     reason: r.rows[0].reason,
     done: !!finished || ['Succeeded', 'Failed'].includes(state),
     results: checkpoint && !expired ? open(ws + requestId, checkpoint).results : [],
@@ -504,17 +605,17 @@ export async function schedule(
   const r = await pool().query(
     `INSERT INTO schedules(workspace,workflow,graph,cron,zone,next_at,enabled)
  SELECT workspace,id,$3,$4,$5,$6,true FROM workflows WHERE workspace=$1 AND id=$2 AND revision=$7 AND NOT COALESCE((draft->>'trash')::boolean,false)
- ON CONFLICT(workspace,workflow) DO UPDATE SET graph=excluded.graph,cron=excluded.cron,zone=excluded.zone,next_at=excluded.next_at,enabled=true`,
+ ON CONFLICT(workspace,workflow) DO UPDATE SET graph=excluded.graph,cron=excluded.cron,zone=excluded.zone,next_at=excluded.next_at,enabled=true WHERE schedules.approval IS NULL`,
     [ws, workflow, graph, cron, zone, next, revision],
   );
   if (!r.rowCount) throw Error('Reload your saved draft');
   return next;
 }
 export async function disable(ws: string, id: string) {
-  await pool().query('UPDATE schedules SET enabled=false WHERE workspace=$1 AND workflow=$2', [
-    ws,
-    id,
-  ]);
+  await pool().query(
+    'UPDATE schedules SET enabled=false,approval=NULL,telegram=NULL WHERE workspace=$1 AND workflow=$2',
+    [ws, id],
+  );
 }
 export async function tick(ws: string) {
   return transaction(async (db) => {
@@ -527,10 +628,10 @@ export async function tick(ws: string) {
     if (!rows.rowCount) return;
     const r = rows.rows[0];
     if (r.trash) {
-      await db.query('UPDATE schedules SET enabled=false WHERE workspace=$1 AND workflow=$2', [
-        ws,
-        r.workflow,
-      ]);
+      await db.query(
+        'UPDATE schedules SET enabled=false,approval=NULL,telegram=NULL WHERE workspace=$1 AND workflow=$2',
+        [ws, r.workflow],
+      );
       return;
     }
     const next = nextInstant(r.cron, r.zone, r.current_time_db);
@@ -546,17 +647,19 @@ export async function tick(ws: string) {
       r.workflow,
       id,
       r.graph,
-      JSON.stringify({ message: 'Scheduled test', approved: true, scheduledAt: r.next_at }),
+      JSON.stringify(
+        r.approval
+          ? { message: readPolicy(ws, r).text, approved: true }
+          : { message: 'Scheduled test', approved: true, scheduledAt: r.next_at },
+      ),
       'normal',
       60,
       db,
     );
-    await db.query('INSERT INTO occurrences(workspace,workflow,instant,run) VALUES($1,$2,$3,$4)', [
-      ws,
-      r.workflow,
-      r.next_at,
-      id,
-    ]);
+    await db.query(
+      'INSERT INTO occurrences(workspace,workflow,instant,run,approval) VALUES($1,$2,$3,$4,$5)',
+      [ws, r.workflow, r.next_at, id, r.approval],
+    );
     return id;
   });
 }
@@ -568,7 +671,13 @@ export async function review(ws: string, id: string) {
     )
   ).rowCount;
 }
-export async function monitor(ws: string, filter: string, offset: number): Promise<Monitor> {
+import type { RunFilters } from '@workflow/contracts';
+export async function monitor(
+  ws: string,
+  filter: string,
+  offset: number,
+  options: RunFilters = {},
+): Promise<Monitor> {
   const db = pool();
   const summary = await db.query(
     `SELECT count(*)::int total,count(*) FILTER(WHERE state IN ('Created','Running'))::int active,
@@ -578,17 +687,32 @@ export async function monitor(ws: string, filter: string, offset: number): Promi
     [ws],
   );
   const rows = await db.query(
-    `SELECT r.id,v.name,r.state,r.created,r.deadline,r.origin,r.reason,d.reviewed,d.run IS NOT NULL AS dead,
- (SELECT jsonb_agg(jsonb_build_object('node',s.node,'label',v.graph->'nodes'->s.ordinal->'data'->>'label','state',s.state,'token',s.token,'retry_at',s.retry_at) ORDER BY s.ordinal)
+    `SELECT r.id,v.name,v.publication,round(extract(epoch FROM (coalesce(r.finished,CASE WHEN r.state IN ('Created','Running') THEN now() END)-r.created))*1000)::bigint::float8 AS duration,r.state,r.created,r.deadline,r.origin,r.reason,d.reviewed,d.run IS NOT NULL AS dead,
+ (SELECT jsonb_agg(jsonb_build_object('node',s.node,'label',v.graph->'nodes'->s.ordinal->'data'->>'label','state',s.state,'token',s.token,'retry_at',s.retry_at,'branch',s.branch,'simulated',s.simulated,
+'manual',(SELECT m.status FROM telegram_manual m WHERE m.workspace=s.workspace AND m.run=s.run AND m.node=s.node),'delivery',${deliverySql},'log',coalesce((SELECT jsonb_agg(jsonb_build_object('worker',a.worker,'number',a.token,'state',a.state,'started',a.started,'ended',a.ended) ORDER BY a.token) FROM step_attempts a WHERE a.workspace=s.workspace AND a.run=s.run AND a.node=s.node),'[]'::jsonb)) ORDER BY s.ordinal)
  FROM steps s WHERE s.workspace=r.workspace AND s.run=r.id) AS steps
  FROM runs r JOIN versions v ON v.workspace=r.workspace AND v.id=r.version
  LEFT JOIN dead_letters d ON d.workspace=r.workspace AND d.run=r.id WHERE r.workspace=$1 AND
- ($2='All' OR ($2='Active' AND r.state IN ('Created','Running')) OR ($2='Failed' AND r.state IN ('Failed','TimedOut')) OR ($2='Dead letters' AND d.run IS NOT NULL))
+ ($4::text IS NULL OR strpos(lower(v.name),lower($4))>0 OR strpos(r.id::text,lower($4))>0)
+ AND ($5::text IS NULL OR v.workflow=$5)
+ AND ($6::text IS NULL OR r.state=$6)
+ AND ($7::timestamptz IS NULL OR r.created >= $7)
+ AND ($8::timestamptz IS NULL OR r.created < $8)
+ AND ($2='All' OR ($2='Active' AND r.state IN ('Created','Running')) OR ($2='Failed' AND r.state IN ('Failed','TimedOut')) OR ($2='Dead letters' AND d.run IS NOT NULL))
  ORDER BY r.created DESC,r.id DESC LIMIT 11 OFFSET $3`,
-    [ws, filter, offset],
+    [
+      ws,
+      filter,
+      offset,
+      options.query || null,
+      options.workflow ?? null,
+      options.status ?? null,
+      options.from ?? null,
+      options.until ?? null,
+    ],
   );
   const schedules = await db.query(
-    `SELECT s.workflow,w.draft->>'name' AS name,s.cron,s.zone,s.next_at FROM schedules s JOIN workflows w ON w.workspace=s.workspace AND w.id=s.workflow WHERE s.workspace=$1 AND enabled ORDER BY next_at`,
+    `SELECT s.workflow,s.approval IS NOT NULL AS automatic,w.draft->>'name' AS name,s.cron,s.zone,s.next_at FROM schedules s JOIN workflows w ON w.workspace=s.workspace AND w.id=s.workflow WHERE s.workspace=$1 AND enabled ORDER BY next_at`,
     [ws],
   );
   return { ...summary.rows[0], rows: rows.rows, schedules: schedules.rows, limit: 2 };
@@ -776,7 +900,7 @@ export async function publishDraft(ws: string, id: string, revision: number) {
 export async function publications(ws: string, id: string, offset: number) {
   return (
     await pool().query(
-      "SELECT id,name,publication,revision,published,jsonb_array_length(graph->'nodes') AS count FROM versions WHERE workspace=$1 AND workflow=$2 AND publication IS NOT NULL ORDER BY publication DESC LIMIT 11 OFFSET $3",
+      'SELECT id,name,publication,revision,published,jsonb_array_length(graph->\'nodes\') AS count,graph @> \'{"nodes":[{"data":{"step":"Webhook","trigger":true}}]}\'::jsonb AS webhook,(SELECT endpoint FROM webhooks h WHERE h.workspace=v.workspace AND h.version=v.id AND h.enabled) AS endpoint FROM versions v WHERE workspace=$1 AND workflow=$2 AND publication IS NOT NULL ORDER BY publication DESC LIMIT 11 OFFSET $3',
       [ws, id, offset],
     )
   ).rows;
@@ -831,4 +955,519 @@ WHERE w.workspace=$1 AND COALESCE(w.draft->>'trash','false')='false'`,
       [workspace],
     )
   ).rows;
+}
+
+import { hkdfSync } from 'node:crypto';
+function signingKey(endpoint: string) {
+  return Buffer.from(hkdfSync('sha256', key(), endpoint, 'relay.webhook.v1', 32)).toString('hex');
+}
+export async function configureHook(
+  ws: string,
+  id: string,
+  versionId: string,
+  disableEndpoint?: string,
+) {
+  if (ws === 'local-preview') return null;
+  return transaction(async (db) => {
+    const v = (
+      await db.query(
+        "SELECT v.graph FROM versions v JOIN workflows w ON w.workspace=v.workspace AND w.id=v.workflow WHERE v.workspace=$1 AND v.workflow=$2 AND v.id=$3 AND v.publication IS NOT NULL AND coalesce(w.draft->>'trash','false')='false' FOR SHARE OF w",
+        [ws, id, versionId],
+      )
+    ).rows[0];
+    if (!v || !(v.graph as Graph).nodes.some((n) => n.data.trigger && n.data.step === 'Webhook'))
+      return null;
+    if (disableEndpoint) {
+      const r = await db.query(
+        'UPDATE webhooks SET enabled=false WHERE workspace=$1 AND version=$2 AND endpoint=$3 AND enabled',
+        [ws, versionId, disableEndpoint],
+      );
+      return r.rowCount ? { disabled: true } : null;
+    }
+    const endpoint = randomUUID();
+    const created = await db.query(
+      'INSERT INTO webhooks(workspace,version,endpoint) VALUES($1,$2,$3) ON CONFLICT(workspace,version) DO UPDATE SET enabled=true,endpoint=excluded.endpoint WHERE NOT webhooks.enabled',
+      [ws, versionId, endpoint],
+    );
+    return created.rowCount ? { endpoint, secret: signingKey(endpoint) } : null;
+  });
+}
+export async function receiveHook(
+  endpoint: string,
+  timestamp: string,
+  event: string,
+  signature: string,
+  body: Buffer,
+) {
+  if (body.length > 16000) return { status: 413 };
+  if (
+    !/^[a-f0-9-]{36}$/.test(endpoint) ||
+    !/^\d{10}$/.test(timestamp) ||
+    Math.abs(Math.floor(Date.now() / 1000) - Number(timestamp)) > 300 ||
+    !/^[a-zA-Z0-9_.:-]{1,128}$/.test(event) ||
+    !/^[0-9a-f]{64}$/.test(signature)
+  )
+    return { status: 401 };
+  const expected = createHmac('sha256', signingKey(endpoint))
+    .update(timestamp + '.' + event + '.')
+    .update(body)
+    .digest();
+  if (!timingSafeEqual(expected, Buffer.from(signature, 'hex'))) return { status: 401 };
+  let raw: string;
+  try {
+    raw = new TextDecoder('utf-8', { fatal: true }).decode(body);
+    JSON.parse(raw);
+  } catch {
+    return { status: 400 };
+  }
+  return transaction(async (db) => {
+    const row = (
+      await db.query(
+        "SELECT h.workspace,h.version,v.workflow,v.graph FROM webhooks h JOIN versions v ON h.workspace=v.workspace AND h.version=v.id JOIN workflows w ON w.workspace=v.workspace AND w.id=v.workflow WHERE h.endpoint=$1 AND h.enabled AND coalesce(w.draft->>'trash','false')='false' FOR SHARE OF w",
+        [endpoint],
+      )
+    ).rows[0];
+    if (!row) return { status: 404 };
+    const { workspace: ws, version: v, workflow: id, graph } = row;
+    const lock = await db.query(
+      'SELECT endpoint FROM webhooks WHERE endpoint=$1 AND enabled FOR UPDATE',
+      [endpoint],
+    );
+    if (!lock.rowCount) return { status: 404 };
+    const fingerprint = createHmac('sha256', key())
+      .update('relay.webhook.body.v1:')
+      .update(body)
+      .digest('hex');
+    const previous = (
+      await db.query(
+        'SELECT run,fingerprint FROM webhook_events WHERE workspace=$1 AND version=$2 AND event=$3',
+        [ws, v, event],
+      )
+    ).rows[0];
+    if (previous)
+      return previous.fingerprint === fingerprint
+        ? { status: 200, run: previous.run as string, duplicate: true }
+        : { status: 409 };
+    const recent = await db.query(
+      "SELECT 1 FROM webhook_events WHERE workspace=$1 AND version=$2 AND received>clock_timestamp()-interval '1 minute' OFFSET 59 LIMIT 1",
+      [ws, v],
+    );
+    if (recent.rowCount) return { status: 429 };
+    try {
+      prepare(graph, raw);
+    } catch {
+      return { status: 400 };
+    }
+    const run = randomUUID();
+    await enqueue(ws, id, run, graph, raw, 'normal', 60, db, v);
+    await db.query(
+      'INSERT INTO webhook_events(workspace,version,event,fingerprint,run) VALUES($1,$2,$3,$4,$5)',
+      [ws, v, event, fingerprint, run],
+    );
+    return { status: 202, run, duplicate: false };
+  });
+}
+
+export { credentialList, storeCredential, revokeCredential } from './vault.ts';
+
+// Commit before attempting a send. An interrupted call leaves an uncertain record.
+// Only synthetic transports in tests until live delivery is enabled.
+export async function guardTelegram(job: Job, send: () => Promise<'confirmed' | 'rejected'>) {
+  const params = [job.workspace, job.id, job.node, job.token];
+  const claimed = await pool().query(
+    `INSERT INTO telegram_dispatch(workspace,run,node,token)
+SELECT s.workspace,s.run,s.node,s.token FROM steps s
+JOIN runs r ON r.workspace=s.workspace AND r.id=s.run
+JOIN versions v ON v.workspace=r.workspace AND v.id=r.version
+JOIN credentials c ON c.workspace=s.workspace AND c.id::text=v.graph->'nodes'->s.ordinal->'data'->'telegram'->>'credentialId'
+WHERE s.workspace=$1 AND s.run=$2 AND s.node=$3 AND s.token=$4
+AND s.state='Running' AND r.state='Running' AND s.lease_until>clock_timestamp() AND r.deadline>clock_timestamp()
+AND c.provider='telegram' AND NOT c.revoked AND v.graph->'nodes'->s.ordinal->'data'->>'step'='Telegram'
+ON CONFLICT DO NOTHING`,
+    params,
+  );
+  if (!claimed.rowCount) {
+    const previous = await pool().query(
+      'SELECT status FROM telegram_dispatch WHERE workspace=$1 AND run=$2 AND node=$3',
+      params.slice(0, 3),
+    );
+    return (previous.rows[0]?.status ?? 'blocked') as
+      'confirmed' | 'rejected' | 'uncertain' | 'blocked';
+  }
+  if (!(await authorized(job))) return 'uncertain';
+  let outcome;
+  try {
+    outcome = await send();
+  } catch {
+    return 'uncertain';
+  }
+  const saved = await pool().query(
+    `UPDATE telegram_dispatch d SET status=$5 FROM steps s,runs r
+WHERE d.workspace=$1 AND d.run=$2 AND d.node=$3 AND d.token=$4 AND d.status='uncertain'
+AND (s.workspace,s.run,s.node,s.token)=(d.workspace,d.run,d.node,d.token)
+AND (r.workspace,r.id)=(s.workspace,s.run) AND r.state='Running' AND r.deadline>clock_timestamp()
+AND s.state='Running' AND s.lease_until>clock_timestamp()`,
+    [...params, outcome],
+  );
+  return saved.rowCount ? outcome : 'uncertain';
+}
+
+export function resolveTelegram(
+  ws: string,
+  run: string,
+  node: string,
+  decision: 'confirm' | 'retry',
+) {
+  return transaction(async (db) => {
+    const params = [ws, run, node];
+    const { rows } = await db.query(
+      `SELECT w.owner,v.graph,r.checkpoint,r.finished >= clock_timestamp()-interval '5 minutes' AS fresh
+FROM runs r JOIN versions v ON (v.workspace,v.id)=(r.workspace,r.version)
+JOIN workspaces w ON w.id=r.workspace
+JOIN telegram_dispatch d ON (d.workspace,d.run)=(r.workspace,r.id)
+WHERE r.workspace=$1 AND r.id=$2 AND d.node=$3 AND d.status='uncertain' AND r.scenario='telegramLost' AND r.finished IS NOT NULL
+AND NOT EXISTS(SELECT 1 FROM telegram_review t WHERE t.workspace=$1 AND t.run=$2 AND t.node=$3)
+FOR UPDATE OF r,d`,
+      params,
+    );
+    const row = rows[0];
+    if (!row) return false;
+    if (decision === 'retry') {
+      if (!row.fresh || !row.checkpoint) return false;
+      const graph: Graph = row.graph;
+      const data = graph.nodes.find((n) => n.id === node)?.data;
+      if (data?.step !== 'Telegram') return false;
+      const ref = data.telegram?.credentialId;
+      if (
+        ref &&
+        !(
+          await db.query(
+            "SELECT 1 FROM credentials WHERE workspace=$1 AND id=$2 AND provider='telegram' AND NOT revoked FOR SHARE",
+            [ws, ref],
+          )
+        ).rowCount
+      )
+        return false;
+      const state = open(ws + run, row.checkpoint);
+      const index = state.results.findIndex((x) => x.id === node && x.state === 'Failed');
+      if (index < 0) return false;
+      const result = advance(
+        graph,
+        { ...state, results: state.results.slice(0, index) },
+        node,
+        false,
+        undefined,
+        !!ref,
+      ).results.at(-1);
+      if (!result?.simulated || result.state !== 'Succeeded') return false;
+    }
+    return (
+      (
+        await db.query(
+          'INSERT INTO telegram_review(workspace,run,node,actor,decision) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING',
+          [...params, row.owner, decision],
+        )
+      ).rowCount === 1
+    );
+  });
+}
+
+function message(ws: string, run: string, node: string, bytes: Buffer) {
+  const result = open(ws + run, bytes).results.find((r) => r.id === node);
+  const output = result?.output as { text?: unknown; delivered?: boolean } | undefined;
+  return result?.simulated &&
+    result.state === 'Succeeded' &&
+    output?.delivered === false &&
+    typeof output.text === 'string'
+    ? output.text
+    : null;
+}
+function targetScope(ws: string, run: string, node: string, credential: string, revision: number) {
+  return JSON.stringify(['telegram', ws, run, node, credential, revision]);
+}
+export async function queueTelegram(
+  ws: string,
+  body: ManualTelegram | import('@workflow/contracts').AutoTelegram,
+) {
+  const { requestId: run, node, credential, revision, chat, text } = body;
+  return transaction(async (db) => {
+    const params = [ws, run, node, credential, revision];
+    const row = (
+      await db.query(
+        `SELECT r.checkpoint,w.owner,v.graph,v.workflow FROM runs r JOIN workspaces w ON w.id=r.workspace
+JOIN versions v ON (v.workspace,v.id)=(r.workspace,r.version)
+JOIN steps s ON (s.workspace,s.run)=(r.workspace,r.id)
+JOIN credentials c ON c.workspace=r.workspace AND c.id=$4
+WHERE r.workspace=$1 AND r.id=$2 AND s.node=$3 AND c.revision=$5 AND c.provider='telegram' AND NOT c.revoked
+AND v.graph->'nodes'->s.ordinal->'data'->>'step'='Telegram'
+AND v.graph->'nodes'->s.ordinal->'data'->'telegram'->>'credentialId'=c.id::text
+AND r.state='Succeeded' AND r.origin='Manual' AND r.scenario='normal'
+AND r.finished>clock_timestamp()-interval '5 minutes' AND r.checkpoint IS NOT NULL
+FOR SHARE OF c,r`,
+        params,
+      )
+    ).rows[0];
+    if (!row || message(ws, run, node, row.checkpoint) !== text) return false;
+    if (body.action === 'scheduleTelegram') {
+      return configureRecurring(db, ws, row, body);
+    }
+    const target = seal(targetScope(ws, run, node, credential, revision), chat);
+    return (
+      (
+        await db.query(
+          'INSERT INTO telegram_manual(workspace,run,node,credential,revision,actor,target) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING',
+          [...params, row.owner, target],
+        )
+      ).rowCount === 1
+    );
+  });
+}
+// Commit the claim and erase the encrypted destination before external I/O.
+export async function dispatchTelegram(
+  send: (
+    key: Buffer,
+    chat: string,
+    text: string,
+  ) => Promise<Exclude<TelegramStatus, 'queued' | 'expired'>>,
+  scope?: string,
+) {
+  const row = await transaction(async (db) => {
+    const item = (
+      await db.query(
+        `SELECT m.*,r.checkpoint,m.created>clock_timestamp()-interval '30 seconds' AND r.finished>clock_timestamp()-interval '5 minutes' AS fresh
+FROM telegram_manual m JOIN runs r ON (r.workspace,r.id)=(m.workspace,m.run)
+WHERE m.status='queued' AND ($1::text IS NULL OR m.workspace=$1) ORDER BY m.created LIMIT 1 FOR UPDATE OF m SKIP LOCKED`,
+        [scope ?? null],
+      )
+    ).rows[0];
+    if (!item) return;
+    if (item.approval) {
+      const active = await db.query(
+        `SELECT 1 FROM schedules s JOIN workflows w ON w.id=s.workflow AND w.workspace=s.workspace
+WHERE s.workspace=$1 AND s.approval=$2 AND s.enabled AND NOT COALESCE((w.draft->>'trash')::boolean,false) FOR SHARE OF s,w`,
+        [item.workspace, item.approval],
+      );
+      if (!active.rowCount) item.fresh = false;
+    }
+    await db.query(
+      'UPDATE telegram_manual SET target=NULL,status=$4 WHERE workspace=$1 AND run=$2 AND node=$3',
+      [
+        item.workspace,
+        item.run,
+        item.node,
+        item.fresh && item.checkpoint ? 'uncertain' : 'expired',
+      ],
+    );
+    return item.fresh && item.checkpoint ? item : undefined;
+  });
+  if (!row) return;
+  const { workspace: ws, run, node, credential, revision } = row;
+  let status: TelegramStatus = 'rejected';
+  let started = false;
+  try {
+    const chat = open<string>(targetScope(ws, run, node, credential, revision), row.target);
+    const text = message(ws, run, node, row.checkpoint);
+    if (text)
+      status = await withCredential(
+        pool(),
+        ws,
+        credential,
+        'telegram',
+        (key) => {
+          started = true;
+          return send(key, chat, text);
+        },
+        revision,
+      );
+  } catch {
+    if (started) status = 'uncertain';
+  }
+  await pool().query(
+    "UPDATE telegram_manual SET status=$4 WHERE workspace=$1 AND run=$2 AND node=$3 AND status='uncertain'",
+    [ws, run, node, status],
+  );
+  return status;
+}
+
+export function lookupTelegram(
+  ws: string,
+  id: string,
+  revision: number,
+  lookup: (key: Buffer) => Promise<{ chat: string } | { error: string }>,
+) {
+  return withCredential(pool(), ws, id, 'telegram', lookup, revision);
+}
+
+function readPolicy(
+  ws: string,
+  row: { workflow: string; approval: string; telegram: Buffer; instant?: Date; next_at: Date },
+) {
+  const policy = JSON.parse(
+    open<string>(JSON.stringify([ws, row.workflow, row.approval]), row.telegram),
+  ) as {
+    node: string;
+    credential: string;
+    revision: number;
+    chat: string;
+    text: string;
+    actor: string;
+    calendarZone?: string;
+  };
+  if (policy.calendarZone)
+    policy.text = telegramAt(policy.text, row.instant ?? row.next_at, policy.calendarZone);
+  return policy;
+}
+
+export async function telegramDestination(
+  ws: string,
+  workflow: string,
+  node: string,
+  credential: string,
+  update?: { revision: number; chat: string | null },
+) {
+  return transaction(async (db) => {
+    const args = [ws, workflow, node, credential];
+    const row = (
+      await db.query(
+        `SELECT c.label,c.revision,d.target,s.next_at,s.zone,s.approval IS NOT NULL AS automatic
+FROM workflows w JOIN credentials c ON c.workspace=w.workspace AND c.id=$4
+LEFT JOIN telegram_destination d ON d.workspace=w.workspace AND d.workflow=w.id AND d.node=$3 AND d.credential=c.id AND d.revision=c.revision
+LEFT JOIN schedules s ON s.workspace=w.workspace AND s.workflow=w.id AND s.enabled
+WHERE w.workspace=$1 AND w.id=$2 AND NOT c.revoked AND c.provider='telegram'
+AND EXISTS(SELECT 1 FROM jsonb_array_elements(w.draft->'graph'->'nodes') n WHERE n->>'id'=$3 AND n->'data'->>'step'='Telegram' AND n->'data'->'telegram'->>'credentialId'=c.id::text)
+FOR SHARE OF c,w`,
+        args,
+      )
+    ).rows[0];
+    if (!row || (update && update.revision !== row.revision)) return null;
+    const scope = JSON.stringify(['destination', ...args, row.revision]);
+    if (update) {
+      if (update.chat === null)
+        await db.query(
+          'DELETE FROM telegram_destination WHERE workspace=$1 AND workflow=$2 AND node=$3',
+          args.slice(0, 3),
+        );
+      else
+        await db.query(
+          `INSERT INTO telegram_destination(workspace,workflow,node,credential,revision,target) VALUES($1,$2,$3,$4,$5,$6)
+ON CONFLICT(workspace,workflow,node) DO UPDATE SET credential=excluded.credential,revision=excluded.revision,target=excluded.target`,
+          [...args, row.revision, seal(scope, update.chat)],
+        );
+    }
+    return {
+      label: row.label,
+      revision: row.revision,
+      chat: update ? update.chat : row.target ? open<string>(scope, row.target) : null,
+      next: row.next_at,
+      zone: row.zone,
+      automatic: row.automatic,
+    };
+  });
+}
+
+type SendIntent = {
+  node: string;
+  credential: string;
+  revision: number;
+  chat: string;
+  text: string;
+  actor: string;
+};
+type TelegramSnapshot = { workflow: string; owner: string; graph: Graph };
+function validateTelegram(row: TelegramSnapshot, node: string, text: string) {
+  const graph: Graph = row.graph;
+  if (
+    graph.nodes.some((n) => !['Manual', 'Schedule', 'Map', 'Telegram'].includes(n.data.step)) ||
+    graph.nodes.filter((n) => n.data.step === 'Telegram').length !== 1
+  )
+    throw Error('Unsupported workflow');
+  let state = prepare(graph, JSON.stringify({ message: text, approved: true }));
+  for (let i = 0; i < graph.nodes.length; i++) {
+    const step = ready(graph, state.results)[0];
+    if (!step) throw Error('Invalid graph');
+    state = advance(graph, state, step.node.id, false, undefined, true);
+  }
+  if (
+    !state.results.some(
+      (r) =>
+        r.id === node && r.state === 'Succeeded' && (r.output as { text?: string })?.text === text,
+    )
+  )
+    throw Error('Message mismatch');
+}
+async function configureRecurring(
+  db: PoolClient,
+  ws: string,
+  row: TelegramSnapshot,
+  body: import('@workflow/contracts').AutoTelegram & { calendar?: true | undefined },
+) {
+  const { node, credential, revision, chat, text } = body;
+  if (body.calendar && telegramTemplate(text).error) throw Error('Invalid calendar template');
+  validateTelegram(row, node, text);
+  const graph = row.graph;
+  const approval = randomUUID();
+  const encrypted = seal(
+    JSON.stringify([ws, row.workflow, approval]),
+    JSON.stringify({
+      node,
+      credential,
+      revision,
+      chat,
+      text,
+      actor: row.owner,
+      calendarZone: body.calendar ? body.zone : undefined,
+    }),
+  );
+  const next = nextInstant(body.cron, body.zone, new Date());
+  const saved = await db.query(
+    `INSERT INTO schedules(workspace,workflow,graph,cron,zone,next_at,enabled,approval,telegram)
+SELECT workspace,id,$3,$4,$5,$6,true,$7,$8 FROM workflows WHERE workspace=$1 AND id=$2 AND draft->'graph'=$3::jsonb AND NOT COALESCE((draft->>'trash')::boolean,false)
+ON CONFLICT(workspace,workflow) DO UPDATE SET graph=excluded.graph,cron=excluded.cron,zone=excluded.zone,next_at=excluded.next_at,enabled=true,approval=excluded.approval,telegram=excluded.telegram WHERE NOT schedules.enabled`,
+    [ws, row.workflow, graph, body.cron, body.zone, next, approval, encrypted],
+  );
+  return saved.rowCount === 1;
+}
+export function runTelegram(ws: string, body: import('@workflow/contracts').DirectTelegram) {
+  const { id, requestId, node, credential, revision, text, chat } = body;
+  return transaction(async (db) => {
+    const row = (
+      await db.query<TelegramSnapshot & { target: Buffer }>(
+        `SELECT w.id workflow,w.draft->'graph' graph,a.owner,d.target FROM workflows w JOIN workspaces a ON a.id=w.workspace
+JOIN telegram_destination d ON d.workspace=w.workspace AND d.workflow=w.id
+JOIN credentials c ON c.workspace=d.workspace AND c.id=d.credential AND c.revision=d.revision
+WHERE w.workspace=$1 AND w.id=$2 AND w.revision=$3 AND d.node=$4 AND d.credential=$5 AND d.revision=$6 AND c.provider='telegram' AND NOT c.revoked AND NOT COALESCE((w.draft->>'trash')::boolean,false)
+FOR SHARE OF w,d,c`,
+        [ws, id, body.workflowRevision, node, credential, revision],
+      )
+    ).rows[0];
+    if (
+      !row ||
+      row.graph.nodes.find((n) => n.id === node)?.data.telegram?.credentialId !== credential ||
+      open<string>(
+        JSON.stringify(['destination', ws, id, node, credential, revision]),
+        row.target,
+      ) !== chat
+    )
+      return false;
+    if (body.schedule)
+      return configureRecurring(db, ws, row, {
+        ...body,
+        ...body.schedule,
+        action: 'scheduleTelegram',
+      });
+    validateTelegram(row, node, text);
+    await enqueue(
+      ws,
+      id,
+      requestId,
+      row.graph,
+      JSON.stringify({ message: text, approved: true }),
+      'normal',
+      60,
+      db,
+      undefined,
+      { node, credential, revision, text, chat, actor: row.owner },
+    );
+    return true;
+  });
 }

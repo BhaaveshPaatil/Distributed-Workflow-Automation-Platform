@@ -37,3 +37,67 @@ The server locks the active workflow row, checks the saved revision and validate
 Existing conditions use boolean inputs. Text equals compares exact strings. Greater and less compare a numeric field with a configured finite threshold. Equality takes the false branch for both numeric comparisons. Type mismatches fail the step. Unsafe field paths fail validation before execution. The Order routing template demonstrates both outputs.
 
 The dashboard counts each workspace run once, independent of attempts and step count. Created and Running are active. Failed and TimedOut count as failures. Cancelled is separate. See [Dashboard](API.md#dashboard).
+
+Elapsed time starts at run creation and includes queue and retry waits. PostgreSQL supplies the end timestamp for completed runs and the current time for live runs. Historical terminal runs without an end timestamp show unavailable. Each attempt separately reports its start and end. Inactive branches skip work and failed active dependencies block it.
+
+Signed deliveries lock their active published endpoint and check event identity within that version. The run, steps, checkpoint, outbox and event record commit together. Retries with unchanged bytes reuse the run even across endpoint rotation. Existing runs continue after disablement.
+
+## HTTP outcomes
+
+Workers check lease, fence, run state and deadlines during [HTTP execution](HTTP.md). The pure engine consumes the status and JSON body or a failure that blocks active dependants. Legacy unconfigured actions remain simulated. Only replay-safe external reads may be approved.
+
+## Versioned execution
+
+Relay resolves each step using its name and handlerVersion. Version 1 supports input passthrough, condition branching, field mapping and bounded HTTP results. Unconfigured legacy HTTP, Gmail and Stripe demo triggers remain simulated. Portable templates require Manual, Schedule or Webhook as their trigger. Unknown versions fail validation before new runs.
+
+## Map references
+
+Only successful upstream results are readable by ID. Renaming a source preserves references. Null, false and zero retain their JSON types. An unavailable or skipped source or missing property fails the entire active Map. Existing inactive and blocked step rules take precedence. Current input retains the active parent order at joins.
+
+## Live Map preview
+
+The browser validates the graph and evaluates only the selected Map and its ancestors using the pure engine. Sample input starts from the test dialog JSON. Panel edits reset on deselection. The order fixture uses the shared sample response builder. Public HTTP and failure fixtures stop the preview when active. A full run remains necessary to verify worker and network behavior.
+
+## Condition preview
+
+Select Order over 50 in Templates > Order routing. A sample total of 75 selects Priority and 50 selects Standard. All immediate edges on the matching port are highlighted. Invalid and skipped samples clear the selection. Downstream steps do not execute.
+
+## Completed test results on the canvas
+
+Run a saved draft and choose View on canvas. Successful and failed runs with a full set of step results populate badges by step ID. A skipped step belongs to an inactive branch. A blocked step has a failed prerequisite. Select a step to see its last test note. The local condition preview remains independent. Partial, timed out and cancelled tests do not populate badges.
+
+## Failure navigation
+
+Go to failed step selects the first Failed result in completion order by node ID. The test dialog, canvas and blocked step panel share this action. Previous and Next cycle through all failures in reported order. The Blocked by list traces active edges backwards through blocked prerequisites and links to each distinct failed ancestor once. Guidance is advisory. Retesting creates a separate run.
+
+## Schedule preview and draft isolation
+
+The server calculates three successive occurrences using the scheduler's nextInstant function. Weekly selection uses local weekdays, Sunday zero. Monthly dates skip months without the chosen day. The browser shows local offsets in the selected zone. Relay skips missed minutes and requires a running worker, PostgreSQL and Valkey. Scheduling uses a saved snapshot with sample input including message, approved and scheduledAt. Autosave never changes that snapshot or a published version. The credential manager has no execution-time bindings yet.
+
+## Telegram v1
+
+The simulation produces a local result with delivered=false. Credential availability is checked at step execution for saved references independent of draft validation. Invalid input or an unavailable credential fails the step and blocks active dependants. A successful simulation provides no evidence of delivery. No Telegram transport or automatic replay of real messages is enabled.
+
+## 17 December 2026 | Telegram credential scope and send guard
+
+The test-only guardTelegram adapter reserves one row per workspace, run and node before calling a fake sender. Lost replies leave uncertain rows that suppress repeat calls. Confirmation requires a current lease and token. Simulation v1 remains separate. Run-level review and audited resolution are pending.
+
+## 17 December 2026 | Telegram delivery review
+
+The telegramLost drill records an uncertain dispatch and fails the simulated step atomically. Normal dependency blocking applies. Once the run finishes, the owner can confirm simulated delivery or repeat only the pure Telegram simulation from the encrypted checkpoint within five minutes. The original outcome and downstream steps remain unchanged. A unique review row permits one committed decision per step. Dead-letter acknowledgement is separate.
+
+## 17 December 2026 | One-time Telegram delivery
+
+Workflow Telegram v1 stays simulated. A separate approval within five minutes creates a unique PostgreSQL row per workspace, run and node. Workers claim with SKIP LOCKED, expire approvals after 30 seconds or checkpoint expiry, erase the encrypted target and commit uncertain before transport. A matching Telegram receipt sets sent. No automatic retries. Verify uncertain cases in the chat. A new run is a separate send opportunity.
+
+## 17 December 2026 | Private chat lookup
+
+Discovery performs a bounded Telegram getUpdates request without an offset. It does not acknowledge updates, modify webhooks, authorize delivery or alter run state. Use manual entry when another bot consumer is active.
+
+## 17 December 2026 | Automatic Telegram schedules
+
+The scheduler freezes the approved text as the message input and sets approved to true. It skips missed minutes and tags occurrences with a fresh approval ID. A successful matching result queues a unique Telegram send in the same transaction. The worker checks that the generation is still enabled before claiming. Existing tests, webhooks and ordinary schedules stay simulated. The successful simulation and the external receipt have separate statuses. An uncertain send is never automatically retried for that occurrence. Future occurrences remain independent.
+
+## 17 December 2026 | Telegram editor actions
+
+For simple manual or schedule workflows with mapping and a single Telegram step, Run & send persists the send intent in the encrypted checkpoint and binds it to the request fingerprint. The worker queues a unique delivery in the successful completion transaction. Progress distinguishes provider receipt from workflow success. The Schedule action validates the saved graph without a preliminary test.
