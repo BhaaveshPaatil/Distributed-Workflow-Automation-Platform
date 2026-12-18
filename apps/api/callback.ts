@@ -42,8 +42,8 @@ export function callbackHandler(
     if (req.method === 'GET' && req.url === '/healthz') return finish(204);
     if (
       web &&
-      req.method === 'POST' &&
-      (req.url === '/api/account' || req.url === '/api/workspace')
+      ((req.method === 'GET' && req.url === '/api/ready') ||
+        (req.method === 'POST' && (req.url === '/api/account' || req.url === '/api/workspace')))
     ) {
       try {
         const result = await web(req);

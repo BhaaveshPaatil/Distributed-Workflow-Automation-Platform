@@ -5,13 +5,18 @@ import { workspaceCommand } from './workspace.ts';
 
 const fail = (status: number, error: string) => Response.json({ error }, { status });
 
-export function privateWeb(secret: string, run: (scope: string) => Promise<void>) {
+export function privateWeb(
+  secret: string,
+  run: (scope: string) => Promise<void>,
+  readiness?: () => Promise<Response>,
+) {
   if (!/^[a-f0-9]{64}$/.test(secret)) throw Error('Invalid web service key');
   return async (req: IncomingMessage) => {
     const key = Buffer.from(req.headers.authorization ?? '');
     const expected = Buffer.from('Bearer ' + secret);
     if (key.length !== expected.length || !timingSafeEqual(key, expected))
       return fail(403, 'Private API');
+    if (req.url === '/api/ready') return readiness ? readiness() : fail(503, 'Worker unavailable');
     if (req.headers['content-type'] !== 'application/json') return fail(415, 'Expected JSON');
     const auth = req.url === '/api/account';
     const chunks: Buffer[] = [];

@@ -1,3 +1,4 @@
+import { setTimeout as wait } from 'node:timers/promises';
 import { createHash } from 'node:crypto';
 import {
   cloudScopes,
@@ -5,6 +6,7 @@ import {
   due,
   expire,
   published,
+  nextRetryDelay,
   type Delivery,
 } from '@workflow/database';
 import { sendTelegram } from '@workflow/nodes';
@@ -40,19 +42,35 @@ export async function drainStep(ws: string, queue: Transport) {
   return true;
 }
 
-export async function drainCloud(redis: Redis, telegram: boolean) {
+// Keep waiting work out of the active rotation until its database retry time.
+export async function drainBatch(
+  scopes: string[],
+  transport: (scope: string) => Transport,
+  telegram = false,
+) {
   const deadline = Date.now() + 15000;
-  const scopes = await cloudScopes(telegram);
-  for (const ws of scopes) await expire(ws);
-  let active = scopes;
+  const pending = scopes.map((scope) => ({ scope, at: 0, queue: transport(scope) }));
   let remaining = 24;
-  while (active.length && remaining > 0 && Date.now() < deadline) {
-    const next: string[] = [];
-    for (const ws of active) {
-      if (remaining-- <= 0 || Date.now() >= deadline) break;
-      if (await drainStep(ws, redisTransport(redis, ws))) next.push(ws);
-      if (telegram) await dispatchTelegram(sendTelegram, ws);
+  while (pending.length && remaining > 0) {
+    pending.sort((a, b) => a.at - b.at);
+    const item = pending.shift()!;
+    if (item.at >= deadline) break;
+    const delay = item.at - Date.now();
+    if (delay > 0) await wait(delay);
+    if (Date.now() >= deadline) break;
+    remaining--;
+    const { scope, queue } = item;
+    await expire(scope);
+    const processed = await drainStep(scope, queue);
+    if (telegram) await dispatchTelegram(sendTelegram, scope);
+    const retry = processed ? 0 : await nextRetryDelay(scope);
+    if (retry !== null) {
+      item.at = Date.now() + (processed ? 0 : Math.max(50, retry));
+      pending.push(item);
     }
-    active = next;
   }
+}
+
+export async function drainCloud(redis: Redis, telegram: boolean) {
+  await drainBatch(await cloudScopes(telegram), (scope) => redisTransport(redis, scope), telegram);
 }

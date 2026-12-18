@@ -291,3 +291,9 @@ Operational change on f24b341. Local log only. Verified saved Neon and Redis con
 ## 19 December 2026 | P7 task 53 | Six-character minimum
 
 On f24b341 in this commit. Updated web account form, contracts, database registration and recovery, boundary and identity tests, API and security notes. Frozen install, format, pnpm check (72 passed, 9 skipped) and production build passed. Started Docker and PostgreSQL for the separate password and identity suite (6 passed). Next verify hosted registration.
+
+## 19 December 2026 | P7 task 54 | Retry recovery, dependency readiness and CI
+
+Local implementation done in this commit on fae61e1. Changed apps/worker/cloud.ts, packages/database/index.ts and controls.test.ts, API callback, cloud-handlers, private-web and readiness, web app/api/ready, tests/readiness.test.ts, .github/workflows/checks.yml and the roadmap, execution, security, ADR and status notes.
+
+Ran pnpm install --offline --frozen-lockfile and pnpm format. Fixed a relative import caught by typecheck. With RELAY_DB_TEST=1 and RELAY_QUEUE_TEST=1, pnpm check passed 83 tests in 29 files including retry recovery, queue loss and simulated dependency failures. pnpm build passed with a dynamic readiness route. GitHub Actions and hosted readiness remain unverified. Next verify authenticated GET /api/ready and run a synthetic hosted workflow through save, publish, execution and history. Long delays still require another wake.

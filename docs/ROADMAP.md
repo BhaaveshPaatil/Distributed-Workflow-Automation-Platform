@@ -105,3 +105,13 @@ Private Vercel to Render bridge ready for deployment checks. Verify the access p
 ## P7 | Vercel Services
 
 Use the root vercel.json for web and api. Next verify the hosted access prompt, sign-in, private workflow and signed callback with a synthetic fixture. Verify capacity, delays and recovery before any live cutover. Render remains available until the Vercel deployment is validated.
+
+## Remaining work before opening the hosted application
+
+1. Verify registration, draft save, publishing, manual runs and history in one hosted browser test. Test expired sessions and cross-workspace denial.
+2. Automate scheduler wake-ups and recovery after interrupted batches. Exercise duplicate callbacks, queue loss and expired leases before enabling hosted schedules.
+3. Validate signed webhooks, restricted outbound HTTP and scoped credentials end to end before opening live integrations.
+4. Complete workspace quota enforcement, usage reconciliation, retention cleanup and self-service account recovery.
+5. Prove backup restoration, monitor failures, run load and security tests and review privacy and hosting limits before public access.
+
+Google sign-in and provider integrations such as Sheets and Discord can follow these checks.

@@ -112,7 +112,7 @@ A verified callback scans up to 20 enabled schedules due by both database time a
 
 ## Callback worker
 
-With RELAY_CLOUD_WORKER enabled the callback also picks up active runs in up to eight registered workspaces. It attempts at most 24 queue reads in rounds, stopping new rounds after 15 seconds. In-flight operations may take longer. Redis REST lists hold only run ID, node ID and token. Lists expire after 120 seconds without a push. Delivery uses the same claim, integration and conditional completion as BullMQ. Redis loss or a crash before claim leaves work recoverable through the PostgreSQL outbox on a later wake. Pending work, delayed retries and expired leases need another callback. No continuous worker runs on Render. A successful callback does not guarantee the entire queue drained.
+With RELAY_CLOUD_WORKER enabled the callback also picks up active runs in up to eight registered workspaces. It attempts at most 24 queue reads in rounds, stopping new rounds after 15 seconds. In-flight operations may take longer. Redis REST lists hold only run ID, node ID and token. Lists expire after 120 seconds without a push. Delivery uses the same claim, integration and conditional completion as BullMQ. Redis loss or a crash before claim leaves work recoverable through the PostgreSQL outbox on a later wake. Manual and scheduled batches rotate through workspaces and wait for short retries using the earliest database retry or run deadline. A batch checks at most 24 times and stops starting checks after 15 seconds. Remaining work, longer delays and expired leases still require another wake. No continuous worker runs on Render. A successful callback does not guarantee the entire queue drained.
 
 ## Staging rehearsal
 

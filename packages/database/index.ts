@@ -472,6 +472,15 @@ export async function sweep(ws: string) {
 }
 
 export type Delivery = { scope?: string; id: string; node: string; token: number };
+export async function nextRetryDelay(workspace: string) {
+  const result = await pool().query<{ delay: number | null }>(
+    `SELECT ceil(extract(epoch FROM min(least(s.retry_at,r.deadline)) - clock_timestamp()) * 1000)::float8 AS delay
+     FROM steps s JOIN runs r ON r.workspace=s.workspace AND r.id=s.run
+     WHERE s.workspace=$1 AND s.state='RetryWait' AND r.state='Running'`,
+    [workspace],
+  );
+  return result.rows[0]?.delay ?? null;
+}
 export async function due(workspace: string) {
   // Pick one ready step per run. A lost queue job becomes eligible again after two seconds.
   const result = await pool().query<Delivery>(

@@ -198,3 +198,37 @@ test('monthly schedules skip short months and weekly Sunday starts at midnight',
   expect(nextInstant('0 9 31 * *', 'UTC', date).toISOString()).toBe('2026-03-31T09:00:00.000Z');
   expect(nextInstant('0 0 * * 0', 'UTC', date).toISOString()).toBe('2026-02-01T00:00:00.000Z');
 });
+test.runIf(process.env.RELAY_DB_TEST === '1')(
+  'one cloud wake finishes a delayed retry with no second submission',
+  async () => {
+    loadEnvFile('apps/web/.env.local');
+    const { drainBatch } = await import('../../apps/worker/cloud.ts');
+    const ws = 'test-' + randomUUID();
+    await save(ws, {
+      id: 'demo',
+      name: 'Cloud',
+      revision: 0,
+      color: 1,
+      steps: ['Manual'],
+      time: 0,
+      star: false,
+      graph,
+    });
+    const id = await enqueue(ws, 'demo', randomUUID(), graph, '{}', 'recover');
+    const messages: import('./index.ts').Delivery[] = [];
+    await drainBatch([ws], () => ({
+      async push(item) {
+        messages.push(item);
+      },
+      async pop() {
+        return messages.shift() ?? null;
+      },
+    }));
+    expect((await progress(ws, id))?.state).toBe('Succeeded');
+    expect(
+      (await pool().query('SELECT token FROM steps WHERE workspace=$1 AND run=$2', [ws, id]))
+        .rows[0].token,
+    ).toBe(2);
+  },
+  15000,
+);

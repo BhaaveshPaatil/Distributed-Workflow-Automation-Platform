@@ -146,3 +146,7 @@ ADR-009 and ADR-013. Next.js forwards same-origin requests to optional authentic
 ## Vercel Services | P7
 
 ADR-009 and ADR-013. One project serves Next.js and NestJS. Only the QStash signature endpoint routes directly to NestJS. All browser commands retain the same-origin Next.js gate and use the web-to-api binding at runtime. No public wildcard API rewrite. Local Node development and the standalone Render scheduler remain supported.
+
+### ADR-010 and ADR-017 implementation note | 19 December 2026
+
+PostgreSQL determines retry eligibility. A bounded worker request can wait for short delays. Separate dependency readiness from process liveness. Run integration checks against disposable Compose services on pull requests to main and on manual dispatch.

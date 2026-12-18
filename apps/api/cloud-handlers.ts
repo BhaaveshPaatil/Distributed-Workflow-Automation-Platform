@@ -1,4 +1,5 @@
-import { tickDue } from '@workflow/database';
+import { readiness } from './readiness.ts';
+import { pool, tickDue } from '@workflow/database';
 import { cloudConfig } from './callback.ts';
 import { privateWeb } from './private-web.ts';
 
@@ -20,10 +21,19 @@ export async function cloudHandlers(env: NodeJS.ProcessEnv) {
   if (webKey && (!transport || !runner || webKey === env.RELAY_CHECKPOINT_KEY))
     throw Error('Private web requires worker and separate key');
   const web = webKey
-    ? privateWeb(webKey, async (scope) => {
-        const queue = runner!.redisTransport(transport!.redis, scope);
-        for (let i = 0; i < 24; i++) if (!(await runner!.drainStep(scope, queue))) break;
-      })
+    ? privateWeb(
+        webKey,
+        async (scope) => {
+          await runner!.drainBatch([scope], (ws) => runner!.redisTransport(transport!.redis, ws));
+        },
+        () =>
+          readiness(
+            async () => {
+              await pool().query('SELECT workspace,workflow,next_at FROM schedules LIMIT 0');
+            },
+            () => transport!.redis.ping(),
+          ),
+      )
     : undefined;
   return {
     port,

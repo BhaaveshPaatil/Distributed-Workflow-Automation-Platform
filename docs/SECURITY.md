@@ -137,3 +137,7 @@ The only direct public API route is POST /api/qstash/tick. Its signature is boun
 QStash signing keys load only on callback requests. Missing verifier configuration returns 503 before execution. The local outbound management client validates QSTASH_URL. Platform errors surface as safe status messages.
 
 Private staging accepts new account passwords of 6 to 128 characters. Review password strength and abuse controls before public launch.
+
+## Readiness access
+
+GET /api/ready requires preview access on Vercel. The web server authenticates to the internal API with the existing service key. Return uncached booleans only. Never forward provider diagnostics or connection strings. CI uses fresh local Compose credentials and read-only repository permissions.
