@@ -3,6 +3,7 @@ docs/MASTER_BLUEPRINT.md
 dist/
 coverage/
 .next/
+.vercel/
 
 **/.next/
 **/next-env.d.ts

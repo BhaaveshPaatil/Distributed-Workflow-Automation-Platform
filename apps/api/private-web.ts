@@ -49,7 +49,8 @@ export function privateWeb(secret: string, run: (scope: string) => Promise<void>
     const result = await workspaceCommand(input, token, scope);
     if (result.status === 202 && (input.action === 'run' || input.action === 'testVersion')) {
       // The request is already durable. A failed wake must never create another run.
-      void run(scope).catch(() => console.warn('Cloud worker wake failed'));
+      // A serverless invocation can be frozen as soon as the response is sent.
+      await run(scope).catch(() => console.warn('Cloud worker wake failed'));
     }
     return result;
   };

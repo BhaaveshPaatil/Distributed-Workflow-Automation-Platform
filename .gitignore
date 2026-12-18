@@ -4,6 +4,7 @@ dist/
 build/
 coverage/
 .next/
+.vercel/
 *.tsbuildinfo
 *.log
 .env

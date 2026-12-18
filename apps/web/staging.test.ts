@@ -23,7 +23,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
-test('private staging enforces access, filters cookies and pins the Render destination', async () => {
+test('private staging enforces access, filters cookies and follows the runtime binding', async () => {
   vi.stubEnv('VERCEL', '1');
   vi.stubEnv('RELAY_WEB_KEY', secret);
   vi.stubEnv('RELAY_STAGING_PASSWORD', password);
@@ -32,14 +32,35 @@ test('private staging enforces access, filters cookies and pins the Render desti
       new Response('{}', { status: url && init.method === 'POST' ? 200 : 400 }),
   );
   vi.stubGlobal('fetch', fake);
+  vi.stubEnv('RELAY_API_URL', undefined);
+  expect((await forward(request(), 'account')).status).toBe(503);
+  vi.stubEnv('RELAY_API_URL', 'http://fixture.internal/service/');
   expect(proxy(request(false))?.status).toBe(401);
   expect(proxy(request())).toBeUndefined();
   expect((await forward(request(false), 'account')).status).toBe(403);
   expect((await forward(request(true, 'https://other.vercel.app'), 'account')).status).toBe(403);
   expect(fake).not.toHaveBeenCalled();
   expect((await forward(request(), 'account')).status).toBe(200);
-  expect(fake.mock.calls[0]?.[0]).toBe('https://relay-scheduler.onrender.com/api/account');
+  expect(fake.mock.calls[0]?.[0]).toBe('http://fixture.internal/service/api/account');
+  vi.stubEnv('RELAY_API_URL', 'http://other.internal');
+  await forward(request(), 'workspace');
+  expect(fake.mock.calls[1]?.[0]).toBe('http://other.internal/api/workspace');
   const headers = new Headers(fake.mock.calls[0]?.[1].headers);
   expect(headers.get('cookie')).toBe(cookie);
   expect(headers.get('authorization')).toBe('Bearer ' + secret);
+});
+test('local Services proxy checks the forwarded loopback origin only during development', async () => {
+  vi.stubEnv('NODE_ENV', 'development');
+  vi.stubEnv('RELAY_WEB_KEY', secret);
+  vi.stubEnv('RELAY_STAGING_PASSWORD', password);
+  vi.stubEnv('RELAY_API_URL', 'http://fixture.internal');
+  const fake = vi.fn(async () => new Response('{}'));
+  vi.stubGlobal('fetch', fake);
+  const incoming = request(true, 'http://127.0.0.1:3491');
+  incoming.headers.set('host', '[::1]:55789');
+  incoming.headers.set('x-forwarded-host', '127.0.0.1:3491');
+  expect((await forward(incoming.clone(), 'account')).status).toBe(200);
+  vi.stubEnv('NODE_ENV', 'production');
+  expect((await forward(incoming, 'account')).status).toBe(403);
+  expect(fake).toHaveBeenCalledTimes(1);
 });

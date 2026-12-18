@@ -4,17 +4,26 @@ export async function forward(req: Request, path: 'account' | 'workspace') {
   const host = req.headers.get('host');
   const origin = req.headers.get('origin');
   const key = process.env.RELAY_WEB_KEY;
-  const cloud = process.env.VERCEL === '1' || !!key;
+  const binding = process.env.RELAY_API_URL;
+  const cloud = process.env.VERCEL === '1' || !!key || !!binding;
+  if (cloud && !binding)
+    return Response.json({ error: 'Internal API binding unavailable' }, { status: 503 });
   if (cloud && (!key || !/^[a-f0-9]{64}$/.test(key) || !stagingAccess(req)))
     return Response.json({ error: 'Private preview access required' }, { status: 403 });
-  if (
-    !host ||
-    (cloud
-      ? !/^[a-z0-9-]+\.vercel\.app$/.test(host)
-      : !['127.0.0.1:3000', 'localhost:3000'].includes(host)) ||
-    origin !== (cloud ? 'https://' : 'http://') + host ||
-    req.headers.get('content-type') !== 'application/json'
-  )
+  const localHost =
+    cloud && process.env.NODE_ENV === 'development'
+      ? (req.headers.get('x-forwarded-host') ?? host)
+      : host;
+  const local =
+    (process.env.NODE_ENV !== 'production' || !cloud) &&
+    /^(localhost|127\.0\.0\.1):\d+$/.test(localHost ?? '') &&
+    origin === 'http://' + localHost;
+  const hosted =
+    cloud &&
+    [host, process.env.VERCEL_URL, process.env.VERCEL_PROJECT_PRODUCTION_URL].some(
+      (domain) => domain && origin === 'https://' + domain,
+    );
+  if (!origin || (!hosted && !local) || req.headers.get('content-type') !== 'application/json')
     return Response.json({ error: 'Invalid request origin or format' }, { status: 403 });
   const limit = path === 'account' ? 4096 : 2000000;
   if (Number(req.headers.get('content-length') ?? 0) > limit)
@@ -23,8 +32,9 @@ export async function forward(req: Request, path: 'account' | 'workspace') {
     const body = await req.arrayBuffer();
     if (body.byteLength > limit)
       return Response.json({ error: 'Request too large' }, { status: 413 });
-    const base = cloud ? 'https://relay-scheduler.onrender.com' : 'http://127.0.0.1:3100';
-    const response = await fetch(base + '/api/' + path, {
+    const base = new URL(binding ?? 'http://127.0.0.1:3100/');
+    if (!base.pathname.endsWith('/')) base.pathname += '/';
+    const response = await fetch(new URL('api/' + path, base).href, {
       method: 'POST',
       headers: {
         origin,

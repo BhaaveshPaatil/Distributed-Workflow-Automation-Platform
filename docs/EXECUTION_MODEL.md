@@ -121,3 +121,7 @@ Use render.yaml for the scheduler service only. Verify the deployed HTTPS origin
 After deployment and approval only, set RELAY_PUBLIC_ORIGIN locally and use `node --env-file=.env apps/api/wakes.ts https://relay.example.org 03:30 --apply` with the real origin. Review existing account usage before applying. Check for one occurrence and a completed fixture run. To stop, pause the corresponding QStash schedule and disable the Relay schedule. Verify cold start latency before enabling anything time-sensitive.
 
 Private staging wakes a bounded scoped worker after a successful manual or version-test enqueue. A failed wake leaves the durable run for reconciliation. The frontend must not resubmit a run to recover a lost wake.
+
+## Vercel Services
+
+The Vercel NestJS entrypoint and Render fallback reuse the same raw signed callback and bounded worker. Manual runs await the bounded worker attempt before the function can freeze. A successful enqueue does not guarantee completion. Monitor the run ID on timeout instead of blindly resubmitting. Target QStash at the final HTTPS production domain only after verifying it. Pause any old schedule before changing its target. Keep one active scheduler destination. Provision daily wake times separately with the existing planner. No schedule is automatically created on deploy.

@@ -25,13 +25,16 @@ export function cloudConfig(env: NodeJS.ProcessEnv) {
   return { port, url: origin + path };
 }
 
-export function callbackServer(
+export function callbackHandler(
   url: string,
   receiver: Receiver,
   wake: (issued: Date) => Promise<number>,
   web?: (req: import('node:http').IncomingMessage) => Promise<Response>,
 ) {
-  return createServer({ requestTimeout: 15000, headersTimeout: 10000 }, async (req, res) => {
+  return async (
+    req: import('node:http').IncomingMessage,
+    res: import('node:http').ServerResponse,
+  ) => {
     const finish = (status: number) => {
       res.writeHead(status, { 'Cache-Control': 'no-store' });
       res.end();
@@ -93,5 +96,9 @@ export function callbackServer(
     } catch {
       finish(503);
     }
-  });
+  };
+}
+
+export function callbackServer(...args: Parameters<typeof callbackHandler>) {
+  return createServer({ requestTimeout: 15000, headersTimeout: 10000 }, callbackHandler(...args));
 }

@@ -101,3 +101,7 @@ Render free blueprint, Redis REST transport, daily UTC wake planner and opt-in T
 ## P7 | Private web staging
 
 Private Vercel to Render bridge ready for deployment checks. Verify the access prompt, cloud account, draft save and manual run before testing further integrations.
+
+## P7 | Vercel Services
+
+Use the root vercel.json for web and api. Next verify the hosted access prompt, sign-in, private workflow and signed callback with a synthetic fixture. Verify capacity, delays and recovery before any live cutover. Render remains available until the Vercel deployment is validated.

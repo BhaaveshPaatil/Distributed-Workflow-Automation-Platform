@@ -1,0 +1,15 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "api": { "root": "apps/api", "framework": "nestjs", "entrypoint": "main.ts" },
+    "web": {
+      "root": "apps/web",
+      "framework": "nextjs",
+      "bindings": [{ "type": "service", "service": "api", "format": "url", "env": "RELAY_API_URL" }]
+    }
+  },
+  "rewrites": [
+    { "source": "/api/qstash/tick", "destination": { "service": "api" } },
+    { "source": "/(.*)", "destination": { "service": "web" } }
+  ]
+}

@@ -102,87 +102,90 @@ export default function Versions({
             <p>
               {r.count} steps · {new Date(r.published).toLocaleString()}
             </p>
-            {r.webhook && (
-              <div className="hookConfig">
-                {r.endpoint ? (
-                  <>
-                    <label>
-                      Local webhook URL
-                      <input
-                        readOnly
-                        onFocus={(e) => e.target.select()}
-                        value={'http://127.0.0.1:3100/api/webhooks/' + r.endpoint}
-                      />
-                    </label>
-                    <p>
-                      Signed POST requests run this version. Use the PowerShell sender in
-                      infrastructure.
-                    </p>
+            {r.webhook &&
+              typeof window !== 'undefined' &&
+              ['localhost', '127.0.0.1'].includes(window.location.hostname) &&
+              window.location.port === '3000' && (
+                <div className="hookConfig">
+                  {r.endpoint ? (
+                    <>
+                      <label>
+                        Local webhook URL
+                        <input
+                          readOnly
+                          onFocus={(e) => e.target.select()}
+                          value={'http://127.0.0.1:3100/api/webhooks/' + r.endpoint}
+                        />
+                      </label>
+                      <p>
+                        Signed POST requests run this version. Use the PowerShell sender in
+                        infrastructure.
+                      </p>
+                      <button
+                        disabled={busy}
+                        onClick={() =>
+                          void submit(async () => {
+                            await request({
+                              action: 'disableHook',
+                              id,
+                              version: r.id,
+                              endpoint: r.endpoint,
+                            });
+                            reveal(undefined);
+                            await load(offset);
+                            tell('Webhook disabled. Enabling again creates a new address and key.');
+                          })
+                        }
+                      >
+                        Disable webhook
+                      </button>
+                    </>
+                  ) : (
                     <button
                       disabled={busy}
                       onClick={() =>
                         void submit(async () => {
-                          await request({
-                            action: 'disableHook',
+                          const key = await request<{ endpoint: string; secret: string }>({
+                            action: 'enableHook',
                             id,
                             version: r.id,
-                            endpoint: r.endpoint,
                           });
-                          reveal(undefined);
+                          if (open.current) reveal(key);
                           await load(offset);
-                          tell('Webhook disabled. Enabling again creates a new address and key.');
+                          tell('Webhook enabled. Copy the signing key now.');
                         })
                       }
                     >
-                      Disable webhook
+                      Enable local webhook
                     </button>
-                  </>
-                ) : (
-                  <button
-                    disabled={busy}
-                    onClick={() =>
-                      void submit(async () => {
-                        const key = await request<{ endpoint: string; secret: string }>({
-                          action: 'enableHook',
-                          id,
-                          version: r.id,
-                        });
-                        if (open.current) reveal(key);
-                        await load(offset);
-                        tell('Webhook enabled. Copy the signing key now.');
-                      })
-                    }
-                  >
-                    Enable local webhook
-                  </button>
-                )}
-                {issued && issued.endpoint === r.endpoint && (
-                  <>
-                    <label>
-                      Signing key (shown once)
-                      <input
-                        type="password"
-                        readOnly
-                        autoComplete="off"
-                        value={issued.secret}
-                        onFocus={(e) => e.target.select()}
-                      />
-                    </label>
-                    <button
-                      onClick={() =>
-                        void submit(async () => {
-                          await navigator.clipboard.writeText(issued.secret);
-                          tell('Signing key copied. Keep it private.');
-                        })
-                      }
-                    >
-                      Copy signing key
-                    </button>
-                    <p>Copy before closing. If lost, disable and enable again.</p>
-                  </>
-                )}
-              </div>
-            )}
+                  )}
+                  {issued && issued.endpoint === r.endpoint && (
+                    <>
+                      <label>
+                        Signing key (shown once)
+                        <input
+                          type="password"
+                          readOnly
+                          autoComplete="off"
+                          value={issued.secret}
+                          onFocus={(e) => e.target.select()}
+                        />
+                      </label>
+                      <button
+                        onClick={() =>
+                          void submit(async () => {
+                            await navigator.clipboard.writeText(issued.secret);
+                            tell('Signing key copied. Keep it private.');
+                          })
+                        }
+                      >
+                        Copy signing key
+                      </button>
+                      <p>Copy before closing. If lost, disable and enable again.</p>
+                    </>
+                  )}
+                </div>
+              )}
             <footer>
               <button
                 disabled={busy}

@@ -142,3 +142,7 @@ ADR-002, ADR-003, ADR-007 and ADR-010. Keep BullMQ and Valkey locally. The opt-i
 ## 18 December 2026 | Private web staging
 
 ADR-009 and ADR-013. Next.js forwards same-origin requests to optional authenticated Render handlers. PostgreSQL sessions remain authoritative. Staging Basic access is an extra temporary gate.
+
+## Vercel Services | P7
+
+ADR-009 and ADR-013. One project serves Next.js and NestJS. Only the QStash signature endpoint routes directly to NestJS. All browser commands retain the same-origin Next.js gate and use the web-to-api binding at runtime. No public wildcard API rewrite. Local Node development and the standalone Render scheduler remain supported.
