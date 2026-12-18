@@ -8,8 +8,13 @@ export async function forward(req: Request, path: 'account' | 'workspace') {
   const cloud = process.env.VERCEL === '1' || !!key || !!binding;
   if (cloud && !binding)
     return Response.json({ error: 'Internal API binding unavailable' }, { status: 503 });
-  if (cloud && (!key || !/^[a-f0-9]{64}$/.test(key) || !stagingAccess(req)))
+  if (cloud && !stagingAccess(req))
     return Response.json({ error: 'Private preview access required' }, { status: 403 });
+  if (cloud && (!key || !/^[a-f0-9]{64}$/.test(key)))
+    return Response.json(
+      { error: 'Invalid server configuration. Check RELAY_WEB_KEY.' },
+      { status: 503 },
+    );
   const localHost =
     cloud && process.env.NODE_ENV === 'development'
       ? (req.headers.get('x-forwarded-host') ?? host)
