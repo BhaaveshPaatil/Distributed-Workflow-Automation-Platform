@@ -113,3 +113,11 @@ A destination is encrypted and bound to workspace, workflow, node, bot and key r
 Template fields are plain text. No expressions, property traversal or recursive substitutions. Custom values stay in the editor until submission. Approved text, including substituted values, follows existing encrypted checkpoint and schedule handling. Keep secrets out of fields.
 
 The Credentials page is visible in navigation even when signed out. Only a private workspace loads credential metadata. Existing 12-hour sessions remain unchanged. Session expiry does not revoke saved bot credentials.
+
+## Cloud scheduler callback
+
+Run only the dedicated callback process with `pnpm cloud:callback` behind HTTPS. It binds to all interfaces on PORT (default 3101). GET /healthz is liveness only. Startup checks database access. Local account, webhook and workspace routes are absent. Keep the service disabled until a worker can drain the outbox.
+
+Inject secrets through the host. Set RELAY_PUBLIC_ORIGIN to the exact HTTPS origin without a trailing slash, DATABASE_URL to the restricted Neon relay_app login with sslmode=verify-full, and RELAY_CHECKPOINT_KEY to a persistent 32-byte lowercase hex secret shared with the cloud API and workers. Use the EU QSTASH_URL, QSTASH_CURRENT_SIGNING_KEY and QSTASH_NEXT_SIGNING_KEY. Keep QSTASH_TOKEN on the provisioning machine only. Set the Upstash Redis REST URL and token on the server. The free Render blueprint disables Telegram. Enabling it requires RELAY_CLOUD_TELEGRAM=enabled, RELAY_CLOUD_WORKER=enabled and a distinct persistent RELAY_VAULT_KEY (32 random bytes encoded as 64 lowercase hex characters). Use the same vault key for the API that stores the cloud credentials. Never rotate it without a migration plan. Never supply the database owner URL. Keep the local environment files private.
+
+POST /api/qstash/tick accepts exactly `{}` with Upstash-Signature. Verification uses the configured URL and raw body, both rotation keys, expiry and an issue time under 60 seconds old with five seconds of forward skew. Limit traffic at ingress. Never pass tenant IDs, destination URLs or messages in the callback.

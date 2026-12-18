@@ -37,40 +37,43 @@ export async function publish(
   }
   return batch.length;
 }
+export async function processDelivery(data: Delivery, workspace: string, worker: string) {
+  if (
+    !data ||
+    typeof data.id !== 'string' ||
+    typeof data.node !== 'string' ||
+    !Number.isInteger(data.token)
+  )
+    throw Error('Invalid delivery');
+  if (
+    data.scope !== undefined &&
+    (workspace !== 'local-preview' ||
+      typeof data.scope !== 'string' ||
+      !(await registered(data.scope)))
+  )
+    return 'obsolete';
+  const job = await claim(data.scope ?? workspace, data, worker);
+  if (!job) return 'obsolete';
+  if (job.scenario === 'slow' && !job.state.results.length) await delay(6000);
+  const current = ready(job.graph, job.state.results).find((x) => x.node.id === job.node);
+  let outcome;
+  if (current?.state === 'Queued' && job.token <= 3) {
+    const parents = current.parents;
+    const input = parents.length === 1 ? parents[0]!.output : parents.map((p) => p.output);
+    outcome = await executeIntegration(
+      current.node.data,
+      input,
+      () => authorized(job),
+      job.workspace !== 'local-preview',
+    );
+  }
+  return (await complete(job, outcome)) ? 'committed' : 'expired';
+}
 export function consumer(name: string, workspace: string, worker: string) {
   const instance = new Worker<Delivery>(
     name,
     async ({ data }) => {
-      if (
-        !data ||
-        typeof data.id !== 'string' ||
-        typeof data.node !== 'string' ||
-        !Number.isInteger(data.token)
-      )
-        throw Error('Invalid delivery');
-      if (
-        data.scope !== undefined &&
-        (workspace !== 'local-preview' ||
-          typeof data.scope !== 'string' ||
-          !(await registered(data.scope)))
-      )
-        return 'obsolete';
-      const job = await claim(data.scope ?? workspace, data, worker);
-      if (!job) return 'obsolete';
-      if (job.scenario === 'slow' && !job.state.results.length) await delay(6000);
-      const current = ready(job.graph, job.state.results).find((x) => x.node.id === job.node);
-      let outcome;
-      if (current?.state === 'Queued' && job.token <= 3) {
-        const parents = current.parents;
-        const input = parents.length === 1 ? parents[0]!.output : parents.map((p) => p.output);
-        outcome = await executeIntegration(
-          current.node.data,
-          input,
-          () => authorized(job),
-          job.workspace !== 'local-preview',
-        );
-      }
-      return (await complete(job, outcome)) ? 'committed' : 'expired';
+      return processDelivery(data, workspace, worker);
     },
     {
       name: worker,

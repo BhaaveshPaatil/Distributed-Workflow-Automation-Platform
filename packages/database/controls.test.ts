@@ -19,6 +19,7 @@ import {
   schedule,
   disable,
   tick,
+  tickDue,
   expire,
   cancel,
   nextInstant,
@@ -131,7 +132,11 @@ test.runIf(process.env.RELAY_DB_TEST === '1')(
       "UPDATE schedules SET next_at=date_trunc('minute',now()) WHERE workspace=$1",
       [ws],
     );
-    expect((await Promise.all([tick(ws), tick(ws)])).filter(Boolean)).toHaveLength(1);
+    expect(await tickDue(new Date(0))).toBe(0);
+    const wake = { workflow: 'demo', issued: new Date() };
+    expect(await tick(ws, { ...wake, issued: new Date(0) })).toBeUndefined();
+    expect((await Promise.all([tick(ws, wake), tick(ws)])).filter(Boolean)).toHaveLength(1);
+    expect(await tick(ws, wake)).toBeUndefined();
     expect((await statuses(ws))[0]?.scheduled).toBe(true);
     await disable(ws, 'demo');
     expect((await statuses(ws))[0]?.scheduled).toBe(false);

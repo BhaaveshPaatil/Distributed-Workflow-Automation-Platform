@@ -13,6 +13,7 @@
     "types": ["node"]
   },
   "include": [
+    "lib/**/*.ts",
     "apps/**/*.ts",
     "apps/**/*.tsx",
     "packages/**/*.ts",

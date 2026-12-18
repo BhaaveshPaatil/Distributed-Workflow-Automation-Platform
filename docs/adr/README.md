@@ -130,3 +130,11 @@ ADR-016 implementation keeps a saved chat preference separate from each authoriz
 ## 18 December 2026 | Telegram message fields
 
 ADR-006 implementation uses bounded named fields and calendar placeholders with explicit instant and zone. Only calendar-enabled approvals expand scheduled placeholders.
+
+## 18 December 2026 | Cloud callback
+
+ADR-002, ADR-003 and ADR-010 apply to QStash. Use signed requests as scheduler wake-ups only. PostgreSQL authorizes each occurrence and owns business retries. Isolate public ingress from the local development API.
+
+## 18 December 2026 | P7 free hosting experiment
+
+ADR-002, ADR-003, ADR-007 and ADR-010. Keep BullMQ and Valkey locally. The opt-in cloud transport uses short-lived Redis REST lists during signed callbacks to avoid idle polling. PostgreSQL remains authoritative. This experiment cannot ensure precise execution times or prompt recovery on a sleeping host.

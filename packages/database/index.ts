@@ -617,13 +617,28 @@ export async function disable(ws: string, id: string) {
     [ws, id],
   );
 }
-export async function tick(ws: string) {
+// A signed wake-up can only advance schedules already due when it was issued.
+export async function tickDue(issued: Date) {
+  const due = await pool().query<{ workspace: string; workflow: string }>(
+    'SELECT workspace,workflow FROM schedules WHERE enabled AND next_at<=LEAST(now(),$1::timestamptz) ORDER BY next_at,workspace,workflow LIMIT 20',
+    [issued],
+  );
+  let started = 0;
+  for (const row of due.rows) {
+    if (await tick(row.workspace, { workflow: row.workflow, issued })) started++;
+  }
+  return started;
+}
+
+export async function tick(ws: string, wake?: { workflow: string; issued: Date }) {
   return transaction(async (db) => {
     const rows = await db.query(
       `SELECT s.*,now() AS current_time_db,COALESCE((w.draft->>'trash')::boolean,false) AS trash
  FROM schedules s JOIN workflows w ON w.workspace=s.workspace AND w.id=s.workflow
- WHERE s.workspace=$1 AND s.enabled AND s.next_at<=now() ORDER BY next_at LIMIT 1 FOR UPDATE OF s,w SKIP LOCKED`,
-      [ws],
+ WHERE s.workspace=$1 AND s.enabled AND s.next_at<=now()
+ AND ($2::text IS NULL OR s.workflow=$2) AND ($3::timestamptz IS NULL OR s.next_at<=$3)
+ ORDER BY next_at LIMIT 1 FOR UPDATE OF s,w SKIP LOCKED`,
+      [ws, wake?.workflow ?? null, wake?.issued ?? null],
     );
     if (!rows.rowCount) return;
     const r = rows.rows[0];
@@ -782,6 +797,19 @@ export async function authenticate(
     ]);
     return token;
   });
+}
+export async function cloudScopes(telegram = false) {
+  const rows = await pool().query<{ workspace: string }>(
+    `
+    SELECT pending.workspace FROM (
+      SELECT workspace, created FROM runs WHERE state IN ('Created','Running')
+      UNION ALL
+      SELECT workspace, created FROM telegram_manual WHERE status='queued' AND $1::boolean
+    ) pending JOIN workspaces w ON w.id=pending.workspace
+    GROUP BY pending.workspace ORDER BY min(pending.created) LIMIT 8`,
+    [telegram],
+  );
+  return rows.rows.map((row) => row.workspace);
 }
 export async function activeScopes() {
   const r = await pool().query<{ id: string }>(`SELECT w.id FROM workspaces w WHERE

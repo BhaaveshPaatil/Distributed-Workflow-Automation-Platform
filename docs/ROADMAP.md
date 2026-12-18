@@ -89,3 +89,11 @@ Editor provides a dedicated Telegram bar for one-click delivery, saved private c
 ## 18 December 2026 | Telegram message fields
 
 Telegram message fields, calendar placeholders and next-occurrence preview added. Existing schedules remain unchanged. Live verification pending.
+
+## P7 | Cloud callback
+
+Dedicated signed scheduler ingress implemented locally. Before activation provision a restricted Neon login, verify worker transport and budget, test HTTPS delivery and failure recovery with fixtures, and check free usage. One request per minute would require 1,440 daily messages before retries. Do not enable that cadence on a 1,000-message daily allowance.
+
+## P7 | Callback worker staging
+
+Render free blueprint, Redis REST transport, daily UTC wake planner and opt-in Telegram dispatch prepared. Next provision a restricted Neon runtime role, deploy a private fixture, measure cold starts, and test retry and loss before allowing real sends. Full cloud API, editor schedule synchronization, reliable backlog draining and public launch remain open.

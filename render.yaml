@@ -1,0 +1,33 @@
+services:
+  - type: web
+    name: relay-scheduler
+    runtime: node
+    region: frankfurt
+    plan: free
+    autoDeployTrigger: 'off'
+    buildCommand: corepack pnpm install --frozen-lockfile
+    startCommand: node apps/api/cloud.ts
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: '24.13.0'
+      - key: RELAY_CLOUD_WORKER
+        value: enabled
+      - key: RELAY_CLOUD_TELEGRAM
+        value: disabled
+      - key: QSTASH_URL
+        value: https://qstash-eu-central-1.upstash.io
+      - key: RELAY_PUBLIC_ORIGIN
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: RELAY_CHECKPOINT_KEY
+        sync: false
+      - key: UPSTASH_REDIS_REST_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
+        sync: false
+      - key: QSTASH_CURRENT_SIGNING_KEY
+        sync: false
+      - key: QSTASH_NEXT_SIGNING_KEY
+        sync: false

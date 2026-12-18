@@ -105,3 +105,17 @@ For simple manual or schedule workflows with mapping and a single Telegram step,
 ## 18 December 2026 | Telegram message fields
 
 Calendar schedules render the encrypted template at the scheduled UTC instant using the approved time zone at both enrollment of the occurrence and completion. The original literal policy remains the default. Manual sends resolve calendar values locally on click.
+
+## Cloud scheduler wake-up
+
+A verified callback scans up to 20 enabled schedules due by both database time and the signed issue time. Each transaction rechecks the workflow, due time and locks before advancing. Concurrent local ticks and redelivery share the existing unique occurrence and transactional outbox. Replays may drain other eligible rows but cannot repeat an occurrence. A database failure returns 503 and committed occurrences remain committed. HTTP 204 acknowledges the scan only. Workers still have to process queued runs. Missed minutes remain skipped, including delays caused by cold starts or batch overflow.
+
+## Callback worker
+
+With RELAY_CLOUD_WORKER enabled the callback also picks up active runs in up to eight registered workspaces. It attempts at most 24 queue reads in rounds, stopping new rounds after 15 seconds. In-flight operations may take longer. Redis REST lists hold only run ID, node ID and token. Lists expire after 120 seconds without a push. Delivery uses the same claim, integration and conditional completion as BullMQ. Redis loss or a crash before claim leaves work recoverable through the PostgreSQL outbox on a later wake. Pending work, delayed retries and expired leases need another callback. No continuous worker runs on Render. A successful callback does not guarantee the entire queue drained.
+
+## Staging rehearsal
+
+Use render.yaml for the scheduler service only. Verify the deployed HTTPS origin and /healthz. Provision a restricted Neon login and use cloud-only fixtures. Preview with `pnpm cloud:wakes https://relay.example.org 03:30`. This example is daily at 09:00 India time. Replace the origin with your service and select UTC times matching enabled schedules. The planner deduplicates daily times and caps them at ten. It does not automatically sync the editor, account for daylight savings or remove old schedules.
+
+After deployment and approval only, set RELAY_PUBLIC_ORIGIN locally and use `node --env-file=.env apps/api/wakes.ts https://relay.example.org 03:30 --apply` with the real origin. Review existing account usage before applying. Check for one occurrence and a completed fixture run. To stop, pause the corresponding QStash schedule and disable the Relay schedule. Verify cold start latency before enabling anything time-sensitive.

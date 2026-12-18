@@ -4,6 +4,11 @@ import type { Pool } from 'pg';
 const currentVersion = 1;
 function master(version: number) {
   if (version !== 1) throw Error('Unknown credential key version');
+  const cloud = process.env.RELAY_VAULT_KEY;
+  if (cloud !== undefined) {
+    if (!/^[a-f0-9]{64}$/.test(cloud)) throw Error('Invalid vault key');
+    return Buffer.from(cloud, 'hex');
+  }
   const bytes = readFileSync(new URL('../../infrastructure/vault-v1.key', import.meta.url));
   if (bytes.length !== 32) throw Error('Invalid credential key');
   return bytes;

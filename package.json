@@ -7,6 +7,8 @@
     "node": ">=24.13.0 <25"
   },
   "scripts": {
+    "cloud:callback": "node apps/api/cloud.ts",
+    "cloud:wakes": "node apps/api/wakes.ts",
     "api": "node --env-file=apps/web/.env.local apps/api/index.ts",
     "recovery": "node --env-file=apps/web/.env.local apps/api/recovery.ts",
     "lint": "eslint . --max-warnings 0",
@@ -29,5 +31,9 @@
     "typescript": "5.9.3",
     "typescript-eslint": "8.75.0",
     "vitest": "5.1.2"
+  },
+  "dependencies": {
+    "@upstash/qstash": "2.13.0",
+    "@upstash/redis": "1.41.1"
   }
 }

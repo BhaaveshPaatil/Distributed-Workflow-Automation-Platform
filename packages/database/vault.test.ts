@@ -19,6 +19,8 @@ import {
 import { withCredential } from './vault.ts';
 import { workspaceCommand } from '../../apps/api/workspace.ts';
 import { schema, type CredentialInfo } from '@workflow/contracts';
+import { drainStep } from '../../apps/worker/cloud.ts';
+import { cloudScopes, type Delivery } from './index.ts';
 
 test.runIf(process.env.RELAY_DB_TEST === '1')(
   'credential API isolates workspaces, encrypts, rejects concurrent edits and revokes',
@@ -192,7 +194,19 @@ test.runIf(process.env.RELAY_DB_TEST === '1')(
           );
           const ticks = await Promise.all([tick(owner), tick(owner)]);
           expect(ticks.filter(Boolean)).toHaveLength(1);
-          for (let i = 0; i < 2; i++) expect(await complete((await claim(owner))!)).toBe(true);
+          expect(await cloudScopes()).toContain(owner);
+          const pending: Delivery[] = [];
+          const queue = {
+            async push(item: Delivery) {
+              pending.push(item, item);
+            },
+            async pop() {
+              return pending.shift() ?? null;
+            },
+          };
+          // Duplicate each transport message, including the final Telegram step.
+          for (let i = 0; i < 4; i++) expect(await drainStep(owner, queue)).toBe(true);
+          expect(await drainStep(owner, queue)).toBe(false);
         }
         await dueRun(10);
         expect(await deliver()).toBe('sent');

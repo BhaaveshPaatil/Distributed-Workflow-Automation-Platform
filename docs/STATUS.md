@@ -243,3 +243,23 @@ Uncommitted on 0033ae4. Task 39 added migration 0015, API and database destinati
 ## 18 December 2026 | P6 task 41 | Credentials navigation
 
 Uncommitted on 0033ae4. Updated apps/web/app page, credentials, runner, telegram-fields, account.css and dashboard.css. Offline frozen install and format ran. Fixed a redundant condition caught by TypeScript. pnpm check passed with 54 tests and 9 integration skips. Browser verified the signed-out Credentials link, sidebar navigation and demo banner. Private view awaits user login. Next sign in with the existing Relay account and open the saved workflow.
+
+## 18 December 2026 | P7 task 42 | Neon schema ready
+
+Done on 5dfc3da, log uncommitted. Only docs/STATUS.md changed in Git. Confirmed git check-ignore .env.neon.local. Initial sandbox DNS lookup failed. Node pg TLS checks with network access verified pooled and direct PostgreSQL 18.7 connections, zero public tables and a writable primary. Created relay_app NOLOGIN for grants. Ran prisma migrate deploy from packages/database with a process-only direct MIGRATION_URL. Exit 0, 15 completed migrations, zero incomplete, 25 public tables including migration history. No local data copied or runtime switched. Next provision a restricted runtime login and verify permissions before cloud deployment. Project and branch mapping not independently checked in the Neon console.
+
+## 18 December 2026 | P7 task 43 | Upstash REST client
+
+Done, uncommitted on 5dfc3da. Added lib/redis.ts, tests/redis.test.ts and ignored root .env, updated package.json, pnpm-lock.yaml, tsconfig.json and this log. Verified MCP database identity and git check-ignore .env. Pinned MIT @upstash/redis 1.41.1. Node with --env-file=.env returned PONG via the client. Sandbox pnpm symlink failed, retry outside sandbox passed pnpm install --offline --frozen-lockfile, pnpm format and pnpm check (56 passed, 9 integration skips) with available pnpm 11.25.0. No queue or rate limit changes. Next verify hosted worker transport and free-tier command budget before changing local BullMQ.
+
+## 18 December 2026 | P7 task 44 | QStash client verified
+
+Done, uncommitted on 5dfc3da. Updated ignored .env, package.json, pnpm-lock.yaml, lib/qstash.ts, tests/qstash.test.ts and this log. EU Central free plan, MIT @upstash/qstash 2.13.0. Node --env-file=.env authenticated schedules.list() returned zero schedules. pnpm install --offline --frozen-lockfile, pnpm format and pnpm check passed with pnpm 11.25.0 (59 passed, 9 skipped). Tested missing key, unsafe endpoint and forged signature. No jobs published. Next implement and deploy an authenticated HTTPS callback with database-backed duplicate protection before enabling cloud schedules.
+
+## 18 December 2026 | P7 task 45 | Cloud scheduler ingress
+
+Implemented and locally verified, uncommitted on 5dfc3da. Changed apps/api/{cloud,callback}.ts, package.json, packages/database/{index,controls.test}.ts, tests/callback.test.ts, security, execution model, roadmap and ADR notes. Docker Desktop started for local PostgreSQL. Offline frozen install and format ran with pnpm 11.25.0. Fixed test lint and documentation formatting failures during pnpm check. Typecheck and lint passed, RELAY_DB_TEST=1 pnpm test passed 69 with one queue test skipped, pnpm format:check passed. Tested signed HTTP requests, rejection, retry and database scheduler races. No cloud deployment, remote schedules or live delivery. Next implement budget-aware wake-ups and test hosted worker transport before activation.
+
+## 18 December 2026 | P7 task 46 | Callback worker prepared
+
+Locally verified, uncommitted on 5dfc3da. Changed apps/worker queue and cloud, apps/api cloud and wake scripts, lib/qstash modules, database index, vault and vault tests, tests/wakes and qstash, package.json, render.yaml and tracking, ADR, execution and security docs. Offline frozen install and format succeeded. RELAY_DB_TEST=1 RELAY_QUEUE_TEST=1 pnpm check passed 72 tests in 24 files with installed pnpm 11.25.0. Live Upstash fixture push, pop and empty check passed. Daily 03:30 UTC preview succeeded. Duplicate deliveries tested with mock Telegram. Docker db and queue running. No Render deployment, schedule creation or real send. Next provision restricted Neon access and validate Render with a fixture before enabling schedules.
