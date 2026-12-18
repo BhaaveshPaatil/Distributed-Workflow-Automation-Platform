@@ -1,5 +1,4 @@
 import { tickDue } from '@workflow/database';
-import { qstashReceiver } from '../../lib/qstash-receiver.ts';
 import { cloudConfig } from './callback.ts';
 import { privateWeb } from './private-web.ts';
 
@@ -29,7 +28,7 @@ export async function cloudHandlers(env: NodeJS.ProcessEnv) {
   return {
     port,
     url,
-    receiver: qstashReceiver,
+    receiver: async () => (await import('../../lib/qstash-receiver.ts')).qstashReceiver,
     web,
     wake: async (issued: Date) => {
       const started = await tickDue(issued);

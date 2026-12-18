@@ -27,7 +27,7 @@ export function cloudConfig(env: NodeJS.ProcessEnv) {
 
 export function callbackHandler(
   url: string,
-  receiver: Receiver,
+  receiver: Receiver | (() => Promise<Receiver>),
   wake: (issued: Date) => Promise<number>,
   web?: (req: import('node:http').IncomingMessage) => Promise<Response>,
 ) {
@@ -61,6 +61,15 @@ export function callbackHandler(
     if (req.method !== 'POST' || req.url !== path) return finish(404);
     const signature = req.headers['upstash-signature'];
     if (typeof signature !== 'string' || signature.length > 4096) return finish(401);
+    let verifier: Receiver;
+    try {
+      verifier = typeof receiver === 'function' ? await receiver() : receiver;
+    } catch {
+      console.error(
+        'QStash verifier unavailable. Check QSTASH_CURRENT_SIGNING_KEY and QSTASH_NEXT_SIGNING_KEY.',
+      );
+      return finish(503);
+    }
     let issued: Date;
     try {
       const chunks: Buffer[] = [];
@@ -73,7 +82,7 @@ export function callbackHandler(
       const body = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
         Buffer.concat(chunks),
       );
-      if (!(await receiver.verify({ signature, body, url }))) return finish(401);
+      if (!(await verifier.verify({ signature, body, url }))) return finish(401);
       const { iat, exp } = JSON.parse(
         Buffer.from(signature.split('.')[1]!, 'base64url').toString(),
       );

@@ -55,6 +55,20 @@ export async function forward(req: Request, path: 'account' | 'workspace') {
       cache: 'no-store',
       signal: AbortSignal.timeout(cloud ? 75000 : 15000),
     });
+    if (!response.ok && !response.headers.get('content-type')?.includes('application/json')) {
+      const trace = response.headers.get('x-vercel-id');
+      return Response.json(
+        {
+          error:
+            'Relay API failed (HTTP ' +
+            response.status +
+            '). Check Vercel Logs for /api/' +
+            path +
+            (trace ? ' — request ' + trace : ''),
+        },
+        { status: response.status, headers: { 'cache-control': 'no-store' } },
+      );
+    }
     const headers = new Headers({
       'content-type': 'application/json',
       'cache-control': 'no-store',

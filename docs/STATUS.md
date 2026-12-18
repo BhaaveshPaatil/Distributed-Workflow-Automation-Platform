@@ -279,3 +279,7 @@ Verified locally in this commit on fc26d7c. Root vercel.json and ignore rules, A
 ## 19 December 2026 | P7 task 50 | Preview session after password prompt
 
 Verified locally in this commit on b572188. Updated web proxy, staging session, API forwarding, staging tests and security notes. Separate an invalid service key from denied preview access. Offline frozen install, format, pnpm check (67 passed, 9 integration skips) and pnpm build passed. Built Next.js loopback test with mock API verified 401 challenge, secure cookie and cookie-only API 200. Hosted access still requires Vercel sign-in. Next verify newest production deployment using the Relay preview username and password, then check workspace loading.
+
+## 19 December 2026 | P7 task 51 | Isolate QStash receiver setup
+
+Verified locally on df8cfa4 in this commit. Updated API main, callback and cloud handlers, web client, forwarding and tests, QStash libraries and tests. Vercel logs showed an endpoint check aborting startup. A local NestJS fixture with an invalid URL and absent signing keys returned 200 for the account check and 503 on the callback path. Two initial QStash tests timed out. Final pnpm check passed 68 with 9 integration skips, production build passed. Next confirm hosted account and workspace access on the new deployment.

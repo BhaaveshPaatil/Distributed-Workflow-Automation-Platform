@@ -76,3 +76,19 @@ test('local Services proxy checks the forwarded loopback origin only during deve
   expect((await forward(incoming, 'account')).status).toBe(403);
   expect(fake).toHaveBeenCalledTimes(1);
 });
+test('platform failures preserve the status and hide raw server text', async () => {
+  vi.stubEnv('RELAY_API_URL', 'https://fixture.internal');
+  vi.stubEnv('RELAY_WEB_KEY', secret);
+  vi.stubEnv('RELAY_STAGING_PASSWORD', password);
+  vi.stubGlobal(
+    'fetch',
+    async () => new Response('A server error occurred. private details', { status: 500 }),
+  );
+  const response = await forward(request(), 'account');
+  expect(response.status).toBe(500);
+  const body = await response.json();
+  expect(body.error).toContain('HTTP 500');
+  expect(body.error).not.toContain('private details');
+  const client = await import('./app/client.ts');
+  await expect(client.account({ action: 'who' })).rejects.toThrow('HTTP 500');
+});

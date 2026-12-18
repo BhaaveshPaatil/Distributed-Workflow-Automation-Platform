@@ -30,6 +30,8 @@ it('rejects a forged delivery', async () => {
 });
 it('verifies requests without granting cloud schedule management access', async () => {
   vi.stubEnv('QSTASH_TOKEN', undefined);
+  vi.stubEnv('QSTASH_URL', undefined);
   expect((await import('../lib/qstash-receiver.ts')).qstashReceiver).toBeDefined();
+  vi.stubEnv('QSTASH_URL', 'https://qstash-eu-central-1.upstash.io');
   await expect(import('../lib/qstash.ts')).rejects.toThrow('Missing QStash token');
 });

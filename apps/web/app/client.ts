@@ -8,9 +8,7 @@ export async function request<T>(body: unknown): Promise<T> {
     headers: { 'x-relay-workspace': scope, 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
-  const data = await res.json();
-  if (!res.ok) throw Error(data.error || 'Request failed');
-  return data;
+  return readResponse<T>(res);
 }
 
 export async function account<T>(body: unknown): Promise<T> {
@@ -19,7 +17,15 @@ export async function account<T>(body: unknown): Promise<T> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
-  const data = await res.json();
-  if (!res.ok) throw Error(data.error || 'Request failed');
+  return readResponse<T>(res);
+}
+
+async function readResponse<T>(res: Response): Promise<T> {
+  const data = await res.json().catch(() => {
+    throw Error(
+      'Relay returned an unreadable response (HTTP ' + res.status + '). Check Vercel Logs.',
+    );
+  });
+  if (!res.ok) throw Error(data?.error || 'Request failed');
   return data;
 }
