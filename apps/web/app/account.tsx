@@ -1,3 +1,4 @@
+import { minimumPasswordLength } from '@workflow/contracts';
 import { useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { LogIn, LogOut } from 'lucide-react';
@@ -115,11 +116,13 @@ export default function Account({ email }: { email: string | null }) {
                     type="password"
                     name="password"
                     autoComplete={register || reset ? 'new-password' : 'current-password'}
-                    minLength={register || reset ? 12 : 1}
+                    minLength={register || reset ? minimumPasswordLength : 1}
                     maxLength={128}
                   />
                 </label>
-                {(register || reset) && <small>Use at least 12 characters. Keep it private.</small>}
+                {(register || reset) && (
+                  <small>Use at least {minimumPasswordLength} characters. Keep it private.</small>
+                )}
               </>
             )}
             {error && <p role="alert">{error}</p>}

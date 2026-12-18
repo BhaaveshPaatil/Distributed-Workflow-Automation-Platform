@@ -1,4 +1,4 @@
-import { telegramAt, telegramTemplate } from '@workflow/contracts';
+import { newPassword, telegramAt, telegramTemplate } from '@workflow/contracts';
 import { withCredential } from './vault.ts';
 import type { ManualTelegram, TelegramStatus } from '@workflow/contracts';
 import { Pool, type PoolClient } from 'pg';
@@ -760,6 +760,7 @@ export async function authenticate(
   password: string,
   old: string,
 ) {
+  if (action === 'register' && !newPassword.safeParse(password).success) return null;
   const budget = await pool().query(
     `INSERT INTO login_limits VALUES($1,now(),1)
  ON CONFLICT(bucket) DO UPDATE SET attempts=CASE WHEN login_limits.started<now()-interval '5 minutes' THEN 1 ELSE login_limits.attempts+1 END,
@@ -830,7 +831,7 @@ export async function issueRecovery(email: string) {
   return result.rowCount ? code : null;
 }
 export async function resetPassword(code: string, password: string) {
-  if (password.length < 12 || password.length > 128) return false;
+  if (!newPassword.safeParse(password).success) return false;
   const key = digest(code);
   if (
     !(await pool().query('SELECT 1 FROM recovery_tokens WHERE digest=$1 AND expires>now()', [key]))

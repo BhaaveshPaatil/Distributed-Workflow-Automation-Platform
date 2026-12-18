@@ -508,19 +508,21 @@ export const settingsCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('revoke'), workspace: z.uuid(), member: z.uuid() }),
 ]);
 export type SettingsCommand = z.infer<typeof settingsCommand>;
+export const minimumPasswordLength = 6;
+export const newPassword = z.string().min(minimumPasswordLength).max(128);
 export const accountCommand = z.discriminatedUnion('action', [
   ...settingsCommand.options,
   z.object({
     action: z.literal('reset'),
     code: z.string().regex(/^[a-f0-9]{64}$/),
-    password: z.string().min(12).max(128),
+    password: newPassword,
   }),
   z.object({ action: z.literal('who') }),
   z.object({ action: z.literal('logout') }),
   z.object({
     action: z.literal('register'),
     email: z.string().trim().toLowerCase().email().max(254),
-    password: z.string().min(12).max(128),
+    password: newPassword,
   }),
   z.object({
     action: z.literal('login'),

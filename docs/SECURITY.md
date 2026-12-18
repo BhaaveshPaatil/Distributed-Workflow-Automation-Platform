@@ -135,3 +135,5 @@ Import the repository root as one project. Use Node 24.x, with system environmen
 The only direct public API route is POST /api/qstash/tick. Its signature is bound to the production URL from VERCEL_PROJECT_PRODUCTION_URL, or a trusted explicit RELAY_PUBLIC_ORIGIN when using a custom domain. Keep this endpoint accessible to QStash without removing the signature check. All other requests go through the web preview gate. The username is relay. Browser requests to the Next.js account and workspace routes must match the origin. NestJS independently verifies the service credential. Keep live Telegram disabled. Both services share the project environment.
 
 QStash signing keys load only on callback requests. Missing verifier configuration returns 503 before execution. The local outbound management client validates QSTASH_URL. Platform errors surface as safe status messages.
+
+Private staging accepts new account passwords of 6 to 128 characters. Review password strength and abuse controls before public launch.

@@ -4,7 +4,7 @@ Use PowerShell from the repository root. Start Docker Desktop and run `pnpm db:u
 
 ## Recover a local account
 
-Only the trusted developer who controls the local installation should perform this operation. In a private fourth terminal run `pnpm recovery`. Enter the account email. Copy the displayed code into **Sign in or register → Forgot password?** and choose a new password of 12 to 128 characters. Sign in again. Close the terminal and clear the clipboard. Never send the code to anyone.
+Only the trusted developer who controls the local installation should perform this operation. In a private fourth terminal run `pnpm recovery`. Enter the account email. Copy the displayed code into **Sign in or register → Forgot password?** and choose a new password of 6 to 128 characters. Sign in again. Close the terminal and clear the clipboard. Never send the code to anyone.
 
 Issuing a replacement invalidates the previous code. Each code lasts 15 minutes. No email is sent. Anyone with access to the local operator command can reset any local account, so keep this installation private.
 

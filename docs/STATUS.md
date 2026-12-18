@@ -283,3 +283,11 @@ Verified locally in this commit on b572188. Updated web proxy, staging session, 
 ## 19 December 2026 | P7 task 51 | Isolate QStash receiver setup
 
 Verified locally on df8cfa4 in this commit. Updated API main, callback and cloud handlers, web client, forwarding and tests, QStash libraries and tests. Vercel logs showed an endpoint check aborting startup. A local NestJS fixture with an invalid URL and absent signing keys returned 200 for the account check and 503 on the callback path. Two initial QStash tests timed out. Final pnpm check passed 68 with 9 integration skips, production build passed. Next confirm hosted account and workspace access on the new deployment.
+
+## 19 December 2026 | P7 task 52 | Production access restored
+
+Operational change on f24b341. Local log only. Verified saved Neon and Redis connections, restored nine missing production variables through Vercel CLI, and redeployed the existing production build. Vercel reported Ready. Verified the production alias relay-automation-ashen.vercel.app returned HTTP 401 before authentication, then 200 for the preview, account who, workspace load and statuses. Next verify a signed-in cloud workflow with a fixture.
+
+## 19 December 2026 | P7 task 53 | Six-character minimum
+
+On f24b341 in this commit. Updated web account form, contracts, database registration and recovery, boundary and identity tests, API and security notes. Frozen install, format, pnpm check (72 passed, 9 skipped) and production build passed. Started Docker and PostgreSQL for the separate password and identity suite (6 passed). Next verify hosted registration.

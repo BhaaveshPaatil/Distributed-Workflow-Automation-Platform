@@ -18,8 +18,8 @@ test.runIf(process.env.RELAY_DB_TEST === '1')(
     loadEnvFile('apps/web/.env.local');
     const email = randomUUID() + '@example.invalid',
       other = randomUUID() + '@example.invalid',
-      password = randomUUID(),
-      fresh = randomUUID();
+      password = randomUUID().slice(0, 6),
+      fresh = randomUUID().slice(0, 6);
     const first = await authenticate('register', email, password, '');
     const second = await authenticate('login', email, password, '');
     const outsider = await authenticate('register', other, password, '');
